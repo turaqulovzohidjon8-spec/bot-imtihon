@@ -4,10 +4,7 @@ import random
 import wave
 import subprocess
 from io import BytesIO
-import cv2
-import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageFilter
-import imageio_ffmpeg
 from config import OUTPUT_DIR
 
 def get_font(size: int, bold: bool = False):
@@ -29,6 +26,7 @@ def synthesize_audio(occasion_type: str, duration_sec: float, output_wav_path: s
     """
     Bayram turiga mos ravishda real musiqiy ohang (WAV) generatsiya qilish
     """
+    import numpy as np
     sr = 44100
     total_samples = int(sr * duration_sec)
     audio = np.zeros(total_samples, dtype=np.float32)
@@ -186,6 +184,10 @@ def generate_greeting_video(
     font_badge = get_font(36, bold=True)
     font_name = get_font(60 if has_photo else 68, bold=True)
     font_wish = get_font(32 if has_photo else 34, bold=False)
+
+    import numpy as np
+    import cv2
+    import imageio_ffmpeg
 
     fourcc = cv2.VideoWriter_fourcc(*"mp4v")
     video_writer = cv2.VideoWriter(temp_video_path, fourcc, fps, (width, height))

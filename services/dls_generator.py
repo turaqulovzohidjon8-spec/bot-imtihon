@@ -1,8 +1,13 @@
 import os
 import math
 from io import BytesIO
-import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+def linspace(start, stop, num):
+    if num <= 1:
+        return [start]
+    step = (stop - start) / (num - 1)
+    return [start + i * step for i in range(num)]
 
 def get_font(size: int, bold: bool = True):
     font_names = [
@@ -74,7 +79,7 @@ def generate_dls_shield_points(w=600, h=750, inset=0):
     x_arch_r = xr - r_top
     y_arch_base = y_corner_top - 5
     
-    for t in np.linspace(0, 1, 30):
+    for t in linspace(0, 1, 30):
         x = x_arch_l * (1 - t) + x_arch_r * t
         elevation = 26 * 4 * t * (1 - t)
         y = y_arch_base - elevation
@@ -83,7 +88,7 @@ def generate_dls_shield_points(w=600, h=750, inset=0):
     # 2. Yuqori o'ng burchak
     cx_tr = xr - r_top
     cy_tr = y_corner_top + 15
-    for angle in np.linspace(-math.pi/2, 0, 15):
+    for angle in linspace(-math.pi/2, 0, 15):
         x = cx_tr + r_top * math.cos(angle)
         y = cy_tr + (r_top - 15) * math.sin(angle)
         points.append((x, y))
@@ -94,21 +99,21 @@ def generate_dls_shield_points(w=600, h=750, inset=0):
     # 4. Pastki o'ng burilish
     cx_br = xr - r_bot
     cy_br = y_side_end
-    for angle in np.linspace(0, math.pi/4, 10):
+    for angle in linspace(0, math.pi/4, 10):
         x = cx_br + r_bot * math.cos(angle)
         y = cy_br + r_bot * math.sin(angle)
         points.append((x, y))
         
     # 5. Pastki o'ng diagonal -> markaz uchi
     p_diag_r_end = points[-1]
-    for t in np.linspace(0, 1, 20):
+    for t in linspace(0, 1, 20):
         x = p_diag_r_end[0] * (1 - t) + xc * t
         y = p_diag_r_end[1] * (1 - t) + y_tip * t
         points.append((x, y))
         
     # 6. Markaz uchidan pastki chap diagonalga
     p_diag_l_start = (xl + r_bot * (1 - math.cos(math.pi/4)), y_side_end + r_bot * math.sin(math.pi/4))
-    for t in np.linspace(0, 1, 20):
+    for t in linspace(0, 1, 20):
         x = xc * (1 - t) + p_diag_l_start[0] * t
         y = y_tip * (1 - t) + p_diag_l_start[1] * t
         points.append((x, y))
@@ -116,7 +121,7 @@ def generate_dls_shield_points(w=600, h=750, inset=0):
     # 7. Pastki chap burilish
     cx_bl = xl + r_bot
     cy_bl = y_side_end
-    for angle in np.linspace(3*math.pi/4, math.pi, 10):
+    for angle in linspace(3*math.pi/4, math.pi, 10):
         x = cx_bl + r_bot * math.cos(angle)
         y = cy_bl + r_bot * math.sin(angle)
         points.append((x, y))
@@ -127,7 +132,7 @@ def generate_dls_shield_points(w=600, h=750, inset=0):
     # 9. Yuqori chap burchak
     cx_tl = xl + r_top
     cy_tl = y_corner_top + 15
-    for angle in np.linspace(math.pi, 3*math.pi/2, 15):
+    for angle in linspace(math.pi, 3*math.pi/2, 15):
         x = cx_tl + r_top * math.cos(angle)
         y = cy_tl + (r_top - 15) * math.sin(angle)
         points.append((x, y))

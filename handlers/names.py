@@ -47,6 +47,20 @@ async def start_names_menu(message: Message, state: FSMContext):
     await message.answer(text, reply_markup=get_back_keyboard(), parse_mode="HTML")
     await message.answer("Mashhur ismlar:", reply_markup=get_names_inline_keyboard())
 
+@router.callback_query(F.data == "open_names")
+async def start_names_callback(callback: CallbackQuery, state: FSMContext):
+    await state.set_state(NameStates.waiting_for_name)
+    text = (
+        "📖 <b>Ismlar Ma'nosi bo'limiga xush kelibsiz!</b>\n\n"
+        "O'zingiz yoki yaqinlaringizning ismini yozing, va men uning kelib chiqishi "
+        "hamda to'liq ma'nosini topib beraman.\n\n"
+        "<i>Masalan: <b>Ali, Madina, Jasur, Rayhona, Temur...</b></i>\n\n"
+        "Yoki quyidagi mashhur ismlardan birini tanlang: 👇"
+    )
+    await callback.message.answer(text, reply_markup=get_back_keyboard(), parse_mode="HTML")
+    await callback.message.answer("Mashhur ismlar:", reply_markup=get_names_inline_keyboard())
+    await callback.answer()
+
 @router.callback_query(F.data.startswith("searchname_"))
 async def callback_search_name(callback: CallbackQuery, state: FSMContext):
     name = callback.data.split("_")[1]

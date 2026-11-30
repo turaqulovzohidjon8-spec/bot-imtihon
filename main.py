@@ -1,13 +1,40 @@
 import asyncio
 import logging
 import sys
-from aiogram import Bot, Dispatcher
+import os
+from aiohttp import web, ClientSession, TCPConnector
+from aiogram import Bot, Dispatcher, __version__ as aiogram_version
 from aiogram.enums import ParseMode
 from aiogram.client.default import DefaultBotProperties
+from aiogram.client.session.aiohttp import AiohttpSession, SERVER_SOFTWARE
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.exceptions import TelegramNetworkError
 
-from config import BOT_TOKEN
+# PythonAnywhere muhiti uchun proksini avtomatik sozlash (bepul hisoblar uchun kerak)
+if "PYTHONANYWHERE_DOMAIN" in os.environ or "PYTHONANYWHERE_SITE" in os.environ or "Antonette12" in os.path.expanduser("~"):
+    if not os.getenv("http_proxy"):
+        os.environ["http_proxy"] = "http://proxy.server:3128"
+    if not os.getenv("https_proxy"):
+        os.environ["https_proxy"] = "http://proxy.server:3128"
+
+class CustomAiohttpSession(AiohttpSession):
+    async def create_session(self) -> ClientSession:
+        if self._should_reset_connector:
+            await self.close()
+
+        if self._session is None or self._session.closed:
+            self._session = ClientSession(
+                connector=self._connector_type(**self._connector_init),
+                headers={
+                    "User-Agent": f"{SERVER_SOFTWARE} aiogram/{aiogram_version}",
+                },
+                trust_env=True,
+            )
+            self._should_reset_connector = False
+
+        return self._session
+
+from config import BOT_TOKEN, PORT
 from handlers import start, dls_card, names, greeting_video, remove_bg
 from services.db import add_user, init_db
 from aiogram import BaseMiddleware
@@ -34,66 +61,98 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-async def run_bot():
+# --- UptimeRobot va Render uchun Web Server (Health Check) ---
+async def handle_ping(request):
+    return web.json_response({
+        "status": "ok",
+        "service": "Telegram Multi-Functional Bot",
+        "message": "Bot is alive and polling actively!"
+    })
+
+async def start_web_server():
+    try:
+        app = web.Application()
+        app.router.add_get("/", handle_ping)
+        app.router.add_get("/health", handle_ping)
+        app.router.add_get("/ping", handle_ping)
+
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, "0.0.0.0", PORT)
+        await site.start()
+        logger.info(f"🌐 Veb server UptimeRobot uchun ishga tushdi: http://0.0.0.0:{PORT}")
+        return runner
+    except Exception as e:
+        logger.warning(f"⚠️ Port {PORT} band yoki ochib bo'lmadi ({e}). Bot veb-serversiz (oddiy Telegram pollingda) ishlashda davom etadi.")
+        return None
+
+# --- Asosiy bot va polling ---
+async def main():
     if not BOT_TOKEN or BOT_TOKEN.strip() == "":
         print("\n" + "="*60)
         print("DIQQAT: Bot Token kiritilmagan!")
-        print("Iltimos, config.py fayliga bot tokeningizni kiriting.")
+        print("Iltimos, BOT_TOKEN environment variable ni o'rnating.")
         print("="*60 + "\n")
         return
 
-    bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    # Ma'lumotlar bazasini tekshirish/ishga tushirish
+    try:
+        init_db()
+    except Exception as e:
+        logger.warning(f"Baza tekshirildi: {e}")
+
+    session = CustomAiohttpSession()
+    bot = Bot(token=BOT_TOKEN, session=session, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     dp = Dispatcher(storage=MemoryStorage())
 
     # Har qanday foydalanuvchini avtomatik ro'yxatga olish (1 akkaunt = 1)
     dp.message.outer_middleware(UserTrackingMiddleware())
     dp.callback_query.outer_middleware(UserTrackingMiddleware())
 
-    # Handler routerlarini ro'yxatdan o'tkazish
+    # Handler routerlarini bir marta ro'yxatdan o'tkazish
     dp.include_router(start.router)
     dp.include_router(dls_card.router)
     dp.include_router(names.router)
     dp.include_router(greeting_video.router)
     dp.include_router(remove_bg.router)
 
-    try:
-        await bot.delete_webhook(drop_pending_updates=True)
+    # Veb serverni parallel ishga tushirish (Render / UptimeRobot uchun)
+    web_runner = await start_web_server()
 
-        # Telegram menyusiga / buyruqlarini o'rnatish
-        await bot.set_my_commands([
-            BotCommand(command="start", description="🚀 Botni ishga tushirish / Bosh menyu"),
-            BotCommand(command="dls", description="⚽ DLS futbolchi kartasi yasash"),
-            BotCommand(command="ism", description="📖 Ismlar ma'nosi qidirish"),
-            BotCommand(command="tabrik", description="🎬 Tabrik video yasash"),
-            BotCommand(command="bg", description="🖼️ Rasm orqa fonini tozalash"),
-            BotCommand(command="about", description="ℹ️ Bot haqida va statistika")
-        ])
-
-        bot_info = await bot.get_me()
-        logger.info(f"Bot muvaffaqiyatli ishga tushdi: @{bot_info.username}")
-        print(f"\n[+] Bot ishlamoqda: @{bot_info.username}\nTo'xtatish uchun Ctrl+C bosing.\n")
-
-        await dp.start_polling(bot)
-    finally:
-        await bot.session.close()
-
-async def main():
     retry_delay = 5
-    while True:
-        try:
-            await run_bot()
-            break
-        except TelegramNetworkError as net_err:
-            print("\n" + "!"*60)
-            print("⚠️ INTERNET GA ULANISHDA XATOLIK:")
-            print("Kompyuteringizda internet o'chgan yoki 'api.telegram.org' serveriga ulanib bo'lmadi.")
-            print(f"{retry_delay} soniyadan so'ng qayta ulanishga harakat qilinadi...")
-            print("Iltimos, Wi-Fi yoki internet tarmog'ingiz ulanganligini tekshiring!")
-            print("!"*60 + "\n")
-            await asyncio.sleep(retry_delay)
-        except (KeyboardInterrupt, SystemExit):
-            logger.info("Bot to'xtatildi!")
-            break
+    try:
+        while True:
+            try:
+                await bot.delete_webhook(drop_pending_updates=True)
+
+                # Telegram menyusiga / buyruqlarini o'rnatish (Bosh menyu)
+                await bot.set_my_commands([
+                    BotCommand(command="start", description="📱 Bosh Menyu")
+                ])
+
+                bot_info = await bot.get_me()
+                logger.info(f"Bot muvaffaqiyatli ishga tushdi: @{bot_info.username}")
+                print(f"\n[+] Bot ishlamoqda: @{bot_info.username}\n")
+
+                # Telegram Polling rejimini ishga tushirish
+                await dp.start_polling(bot)
+                break
+            except TelegramNetworkError as net_err:
+                print("\n" + "!"*60)
+                print("⚠️ INTERNET GA ULANISHDA XATOLIK:")
+                print(f"Telegram serveriga ulanib bo'lmadi ({net_err}). {retry_delay} soniyadan so'ng qayta ulanadi...")
+                print("!"*60 + "\n")
+                await asyncio.sleep(retry_delay)
+            except (KeyboardInterrupt, SystemExit):
+                logger.info("Bot to'xtatildi!")
+                break
+    finally:
+        if web_runner:
+            try:
+                await web_runner.cleanup()
+            except Exception:
+                pass
+        await bot.session.close()
 
 if __name__ == "__main__":
     try:

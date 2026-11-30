@@ -85,6 +85,18 @@ async def start_dls_creation(message: Message, state: FSMContext):
         parse_mode="HTML"
     )
 
+@router.callback_query(F.data == "open_dls")
+async def start_dls_callback(callback: CallbackQuery, state: FSMContext):
+    await state.set_state(DLSCardStates.waiting_for_name)
+    await callback.message.answer(
+        "⚽ <b>DLS Karta Generatoriga xush kelibsiz!</b>\n\n"
+        "1-qadam: Kartaga yoziladigan <b>O'yinchi Ismini</b> (yoki familiyasini) yuboring:\n"
+        "<i>(Masalan: JASUR, RONALDO, MESSI yoki o'z ismingiz)</i>",
+        reply_markup=get_cancel_keyboard(),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
 @router.message(DLSCardStates.waiting_for_name)
 async def process_name(message: Message, state: FSMContext):
     if message.text == "🔙 Asosiy Menyu":

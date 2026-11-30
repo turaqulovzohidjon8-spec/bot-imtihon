@@ -1,6 +1,4 @@
 import io
-import cv2
-import numpy as np
 from PIL import Image, ImageFilter
 
 def remove_background(image_bytes: bytes) -> bytes:
@@ -8,6 +6,9 @@ def remove_background(image_bytes: bytes) -> bytes:
     Rasmning orqa fonini aniqlab, uni olib tashlaydi va 
     shaffof (transparent PNG) tasvir qaytaradi.
     """
+    import cv2
+    import numpy as np
+
     # Baytlardan numpy arrayga o'tkazish
     nparr = np.frombuffer(image_bytes, np.uint8)
     img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)

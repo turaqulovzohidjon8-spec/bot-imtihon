@@ -61,6 +61,17 @@ async def start_greeting_video(message: Message, state: FSMContext):
         parse_mode="HTML"
     )
 
+@router.callback_query(F.data == "open_video")
+async def start_video_callback(callback: CallbackQuery, state: FSMContext):
+    await state.set_state(GreetingStates.waiting_for_occasion)
+    await callback.message.answer(
+        "🎬 <b>Tabrik Video Maker xizmatiga xush kelibsiz!</b>\n\n"
+        "1-qadam: Qaysi bayram yoki sana uchun tabrik video tayyorlaymiz? Tanlang: 👇",
+        reply_markup=get_occasions_keyboard(),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
 @router.callback_query(F.data.startswith("occ_"), GreetingStates.waiting_for_occasion)
 async def process_occasion(callback: CallbackQuery, state: FSMContext):
     occasion = callback.data.split("_")[1]

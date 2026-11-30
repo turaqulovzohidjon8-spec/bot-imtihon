@@ -2,7 +2,7 @@ import io
 import html
 from aiogram import Router, F
 from aiogram.filters import Command
-from aiogram.types import Message, BufferedInputFile, ReplyKeyboardMarkup, KeyboardButton
+from aiogram.types import Message, CallbackQuery, BufferedInputFile, ReplyKeyboardMarkup, KeyboardButton
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from services.bg_remover import remove_background
@@ -28,6 +28,17 @@ async def start_remove_bg(message: Message, state: FSMContext):
         "<i>Bot obyektni aniqlab, orqa fonini olib tashlaydi va sizga shaffof (PNG) formatida taqdim etadi!</i>"
     )
     await message.answer(text, reply_markup=get_cancel_keyboard(), parse_mode="HTML")
+
+@router.callback_query(F.data == "open_bg")
+async def start_bg_callback(callback: CallbackQuery, state: FSMContext):
+    await state.set_state(RemoveBgStates.waiting_for_photo)
+    text = (
+        "🖼️ <b>Orqa Fonni Olib Tashlash xizmatiga xush kelibsiz!</b>\n\n"
+        "Orqa fonini tozalash (qirqib olish) kerak bo'lgan <b>rasm (foto)</b> yuboring 📸.\n\n"
+        "<i>Bot obyektni aniqlab, orqa fonini olib tashlaydi va sizga shaffof (PNG) formatida taqdim etadi!</i>"
+    )
+    await callback.message.answer(text, reply_markup=get_cancel_keyboard(), parse_mode="HTML")
+    await callback.answer()
 
 @router.message(RemoveBgStates.waiting_for_photo, F.photo)
 async def process_remove_bg_photo(message: Message, state: FSMContext):
