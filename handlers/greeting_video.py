@@ -1,6 +1,7 @@
 import os
 import io
 import html
+import asyncio
 from aiogram import Router, F
 from aiogram.filters import Command
 from aiogram.types import (
@@ -77,7 +78,7 @@ async def process_occasion(callback: CallbackQuery, state: FSMContext):
     occasion = callback.data.split("_")[1]
     await state.update_data(occasion=occasion)
     await callback.message.delete()
-    
+
     await state.set_state(GreetingStates.waiting_for_name)
     await callback.message.answer(
         f"Tanlangan ayyom: <b>{occasion}</b>!\n\n"
@@ -104,7 +105,7 @@ async def process_recipient_name(message: Message, state: FSMContext):
     await state.update_data(recipient_name=name)
     await state.set_state(GreetingStates.waiting_for_photo)
     safe_name = html.escape(name.title())
-    
+
     await message.answer(
         f"Qabul qiluvchi: <b>{safe_name}</b>!\n\n"
         "3-qadam: <b>Tabrik egasining rasmini (foto)</b> yuborasizmi? 📸\n"
@@ -118,7 +119,7 @@ async def process_recipient_name(message: Message, state: FSMContext):
 async def process_skip_photo(callback: CallbackQuery, state: FSMContext):
     await state.update_data(recipient_photo_bytes=None)
     await callback.message.delete()
-    
+
     await state.set_state(GreetingStates.waiting_for_wish)
     await callback.message.answer(
         "4-qadam: Endi tabrik matnini tanlang: 👇",
@@ -133,10 +134,10 @@ async def process_video_photo(message: Message, state: FSMContext):
     photo_file = await message.bot.get_file(photo.file_id)
     photo_bytes_io = io.BytesIO()
     await message.bot.download_file(photo_file.file_path, photo_bytes_io)
-    
+
     await state.update_data(recipient_photo_bytes=photo_bytes_io.getvalue())
     await state.set_state(GreetingStates.waiting_for_wish)
-    
+
     await message.answer(
         "Rasm qabul qilindi! ✅\n\n"
         "4-qadam: Endi tabrik matnini tanlang: 👇",
@@ -161,44 +162,65 @@ async def process_video_photo_text(message: Message, state: FSMContext):
         parse_mode="HTML"
     )
 
-@router.callback_query(F.data == "wish_default", GreetingStates.waiting_for_wish)
-async def process_default_wish(callback: CallbackQuery, state: FSMContext):
-    await callback.message.delete()
-    loading_msg = await callback.message.answer("🎬 <b>Musiqali va animatsion tabrik video tayyorlanmoqda...</b>\n<i>Iltimos, kuting (5-10 soniya).</i>", parse_mode="HTML")
-    
+async def _generate_and_send_video(
+    target_message: Message,
+    state: FSMContext,
+    custom_wish: str | None = None,
+) -> None:
+    loading_text = (
+        "🎬 <b>Maxsus musiqali tabrik video tayyorlanmoqda...</b>\n<i>Iltimos, kuting (5-10 soniya).</i>"
+        if custom_wish
+        else "🎬 <b>Musiqali va animatsion tabrik video tayyorlanmoqda...</b>\n<i>Iltimos, kuting (5-10 soniya).</i>"
+    )
+    loading_msg = await target_message.answer(loading_text, parse_mode="HTML")
+
     data = await state.get_data()
     occasion = data.get("occasion", "Tug'ilgan kun")
     name = data.get("recipient_name", "Do'stim")
     photo_bytes = data.get("recipient_photo_bytes", None)
-    
-    video_path = generate_greeting_video(
-        recipient_name=name,
-        occasion_type=occasion,
-        custom_wish=None,
-        recipient_photo_bytes=photo_bytes
-    )
-    
-    await loading_msg.delete()
-    
-    video_file = FSInputFile(video_path)
-    from handlers.start import get_main_keyboard
-    safe_name = html.escape(name.title())
-    safe_occ = html.escape(occasion)
-    caption = (
-        f"🎉 <b>Tabrik videongiz tayyor!</b>\n\n"
-        f"🎯 <b>Ayyom:</b> {safe_occ}\n"
-        f"👤 <b>Kimga:</b> {safe_name}\n\n"
-        f"Videoni yaqinlaringizga yuborib ulashishingiz mumkin! 🎁"
-    )
-    await callback.message.answer_video(video=video_file, caption=caption, reply_markup=get_main_keyboard(), parse_mode="HTML")
-    
+
+    video_path = None
     try:
-        if os.path.exists(video_path):
-            os.remove(video_path)
+        video_path = await asyncio.to_thread(
+            generate_greeting_video,
+            recipient_name=name,
+            occasion_type=occasion,
+            custom_wish=custom_wish,
+            recipient_photo_bytes=photo_bytes,
+        )
+
+        await loading_msg.delete()
+
+        video_file = FSInputFile(video_path)
+        from handlers.start import get_main_keyboard
+        safe_name = html.escape(name.title())
+        safe_occ = html.escape(occasion)
+        caption = (
+            f"🎉 <b>Tabrik videongiz tayyor!</b>\n\n"
+            f"🎯 <b>Ayyom:</b> {safe_occ}\n"
+            f"👤 <b>Kimga:</b> {safe_name}\n\n"
+            f"Videoni yaqinlaringizga yuborib ulashishingiz mumkin! 🎁"
+        )
+        await target_message.answer_video(video=video_file, caption=caption, reply_markup=get_main_keyboard(), parse_mode="HTML")
     except Exception:
-        pass
-        
-    await state.clear()
+        try:
+            await loading_msg.delete()
+        except Exception:
+            pass
+        await target_message.answer("⚠️ Video yaratishda xatolik yuz berdi. Iltimos, qaytadan urinib ko'ring.")
+    finally:
+        if video_path:
+            try:
+                if os.path.exists(video_path):
+                    os.remove(video_path)
+            except Exception:
+                pass
+        await state.clear()
+
+@router.callback_query(F.data == "wish_default", GreetingStates.waiting_for_wish)
+async def process_default_wish(callback: CallbackQuery, state: FSMContext):
+    await callback.message.delete()
+    await _generate_and_send_video(callback.message, state, custom_wish=None)
     await callback.answer()
 
 @router.callback_query(F.data == "wish_custom", GreetingStates.waiting_for_wish)
@@ -220,38 +242,4 @@ async def process_custom_wish_text(message: Message, state: FSMContext):
         return
 
     wish_text = message.text.strip()
-    loading_msg = await message.answer("🎬 <b>Maxsus musiqali tabrik video tayyorlanmoqda...</b>\n<i>Iltimos, kuting (5-10 soniya).</i>", parse_mode="HTML")
-    
-    data = await state.get_data()
-    occasion = data.get("occasion", "Tug'ilgan kun")
-    name = data.get("recipient_name", "Do'stim")
-    photo_bytes = data.get("recipient_photo_bytes", None)
-    
-    video_path = generate_greeting_video(
-        recipient_name=name,
-        occasion_type=occasion,
-        custom_wish=wish_text,
-        recipient_photo_bytes=photo_bytes
-    )
-    
-    await loading_msg.delete()
-    
-    video_file = FSInputFile(video_path)
-    from handlers.start import get_main_keyboard
-    safe_name = html.escape(name.title())
-    safe_occ = html.escape(occasion)
-    caption = (
-        f"🎉 <b>Tabrik videongiz tayyor!</b>\n\n"
-        f"🎯 <b>Ayyom:</b> {safe_occ}\n"
-        f"👤 <b>Kimga:</b> {safe_name}\n\n"
-        f"Videoni yaqinlaringizga yuborishingiz mumkin! 🎁"
-    )
-    await message.answer_video(video=video_file, caption=caption, reply_markup=get_main_keyboard(), parse_mode="HTML")
-    
-    try:
-        if os.path.exists(video_path):
-            os.remove(video_path)
-    except Exception:
-        pass
-        
-    await state.clear()
+    await _generate_and_send_video(message, state, custom_wish=wish_text)

@@ -8,7 +8,7 @@ from aiogram.enums import ParseMode
 from aiogram.client.default import DefaultBotProperties
 from aiogram.client.session.aiohttp import AiohttpSession, SERVER_SOFTWARE
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.exceptions import TelegramNetworkError
+from aiogram.exceptions import TelegramNetworkError, TelegramConflictError, TelegramAPIError
 
 # PythonAnywhere muhiti uchun proksini avtomatik sozlash (bepul hisoblar uchun kerak)
 if "PYTHONANYWHERE_DOMAIN" in os.environ or "PYTHONANYWHERE_SITE" in os.environ or "Antonette12" in os.path.expanduser("~"):
@@ -138,15 +138,30 @@ async def main():
                 # Telegram Polling rejimini ishga tushirish
                 await dp.start_polling(bot)
                 break
+            except TelegramConflictError as conf_err:
+                logger.warning(
+                    f"⚠️ TelegramConflictError (boshqa nusxa ishlayotgan bo'lishi mumkin, "
+                    f"masalan Render deploy almashuvi): {conf_err}. {retry_delay} soniyadan so'ng qayta uriniladi..."
+                )
+                await asyncio.sleep(retry_delay)
             except TelegramNetworkError as net_err:
-                print("\n" + "!"*60)
-                print("⚠️ INTERNET GA ULANISHDA XATOLIK:")
-                print(f"Telegram serveriga ulanib bo'lmadi ({net_err}). {retry_delay} soniyadan so'ng qayta ulanadi...")
-                print("!"*60 + "\n")
+                logger.warning(
+                    f"⚠️ Telegram tarmoq xatoligi ({net_err}). "
+                    f"{retry_delay} soniyadan so'ng qayta ulanadi..."
+                )
+                await asyncio.sleep(retry_delay)
+            except TelegramAPIError as api_err:
+                logger.error(
+                    f"⚠️ Telegram API xatoligi ({api_err}). "
+                    f"{retry_delay} soniyadan so'ng qayta uriniladi..."
+                )
                 await asyncio.sleep(retry_delay)
             except (KeyboardInterrupt, SystemExit):
                 logger.info("Bot to'xtatildi!")
                 break
+            except Exception as exc:
+                logger.exception(f"⚠️ Kutilmagan xatolik ({exc}). {retry_delay} soniyadan so'ng qayta uriniladi...")
+                await asyncio.sleep(retry_delay)
     finally:
         if web_runner:
             try:

@@ -1,5 +1,6 @@
 import io
 import html
+import asyncio
 from aiogram import Router, F
 from aiogram.filters import Command
 from aiogram.types import Message, CallbackQuery, BufferedInputFile, ReplyKeyboardMarkup, KeyboardButton
@@ -52,7 +53,7 @@ async def process_remove_bg_photo(message: Message, state: FSMContext):
         input_bytes = photo_bytes_io.getvalue()
 
         # Orqa fonni olib tashlash
-        clean_png_bytes = remove_background(input_bytes)
+        clean_png_bytes = await asyncio.to_thread(remove_background, input_bytes)
         await loading_msg.delete()
 
         doc_file = BufferedInputFile(clean_png_bytes, filename="no_bg_image.png")
@@ -82,7 +83,7 @@ async def process_remove_bg_document(message: Message, state: FSMContext):
         await message.bot.download_file(doc_file_info.file_path, doc_bytes_io)
         input_bytes = doc_bytes_io.getvalue()
 
-        clean_png_bytes = remove_background(input_bytes)
+        clean_png_bytes = await asyncio.to_thread(remove_background, input_bytes)
         await loading_msg.delete()
 
         doc_file = BufferedInputFile(clean_png_bytes, filename="no_bg_image.png")

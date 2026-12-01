@@ -1,4 +1,5 @@
 import os
+import gc
 import math
 import random
 import wave
@@ -290,18 +291,22 @@ def generate_greeting_video(
         "-i", temp_video_path,
         "-i", temp_audio_path,
         "-c:v", "libx264",
+        "-preset", "ultrafast",
+        "-threads", "1",
         "-pix_fmt", "yuv420p",
         "-c:a", "aac",
         "-shortest",
         final_output_path
     ]
-    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-    for tmp in [temp_video_path, temp_audio_path]:
-        try:
-            if os.path.exists(tmp):
-                os.remove(tmp)
-        except Exception:
-            pass
+    try:
+        subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    finally:
+        for tmp in [temp_video_path, temp_audio_path]:
+            try:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+            except Exception:
+                pass
+        gc.collect()
 
     return final_output_path

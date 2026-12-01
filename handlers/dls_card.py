@@ -1,5 +1,6 @@
 import io
 import html
+import asyncio
 from aiogram import Router, F
 from aiogram.filters import Command
 from aiogram.types import (
@@ -200,12 +201,13 @@ async def generate_and_send_card(message: Message, state: FSMContext, user_photo
     print(f"\n[DLS KARTA] Yaratilmoqda: Ism={player_name}, Reyting={rating}, Pozitsiya={position}, Fon={theme}, Rasm={'Bor (' + str(len(user_photo_bytes)) + ' bayt)' if has_photo else 'Yo\'q (Standart siluet)'}")
 
     try:
-        card_bytes = create_dls_card(
+        card_bytes = await asyncio.to_thread(
+            create_dls_card,
             player_name=player_name,
             rating=rating,
             position=position,
             user_photo_bytes=user_photo_bytes,
-            theme=theme
+            theme=theme,
         )
         
         await loading_msg.delete()
