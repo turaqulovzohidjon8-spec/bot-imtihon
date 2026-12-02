@@ -19,7 +19,7 @@ def is_supabase_enabled() -> bool:
 
 def get_storage_label() -> str:
     if is_supabase_enabled():
-        return "Supabase (Bulutli doimiy baza ✅)"
+        return "Supabase + Lokal SQLite (Ikkalasiga ham saqlanadi ✅)"
     return "Lokal SQLite (Render restartda tozalanishi mumkin ⚠️)"
 
 
@@ -77,25 +77,6 @@ def _connect_sqlite() -> sqlite3.Connection:
 
 
 def init_db() -> None:
-    if is_supabase_enabled():
-        try:
-            resp = _HTTP.get(
-                _sb_url("users"),
-                headers=_sb_headers(),
-                params={"select": "id", "limit": "1"},
-                timeout=_TIMEOUT,
-            )
-            if resp.status_code == 200:
-                logger.info("✅ Supabase bazasiga ulanish muvaffaqiyatli tekshirildi!")
-            else:
-                logger.warning(
-                    f"⚠️ Supabase tekshiruv javobi ({resp.status_code}): {resp.text[:200]}. "
-                    "Supabase SQL Editor da supabase_setup.sql ni ishga tushirganingizni tekshiring."
-                )
-        except Exception as exc:
-            logger.warning(f"⚠️ Supabase ulanishini tekshirishda xatolik: {exc}")
-        return
-
     with _connect_sqlite() as conn:
         cursor = conn.cursor()
         cursor.execute(
@@ -120,92 +101,60 @@ def init_db() -> None:
                 """
             )
             conn.commit()
-            return
-
-        cols = {row["name"] for row in cursor.execute("PRAGMA table_info(users)").fetchall()}
-        if "id" not in cols:
-            cursor.execute("ALTER TABLE users RENAME TO users_old")
-            cursor.execute(
-                """
-                CREATE TABLE users (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    user_id INTEGER UNIQUE NOT NULL,
-                    username TEXT,
-                    full_name TEXT,
-                    is_active INTEGER NOT NULL DEFAULT 1,
-                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        else:
+            cols = {row["name"] for row in cursor.execute("PRAGMA table_info(users)").fetchall()}
+            if "id" not in cols:
+                cursor.execute("ALTER TABLE users RENAME TO users_old")
+                cursor.execute(
+                    """
+                    CREATE TABLE users (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        user_id INTEGER UNIQUE NOT NULL,
+                        username TEXT,
+                        full_name TEXT,
+                        is_active INTEGER NOT NULL DEFAULT 1,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    )
+                    """
                 )
-                """
+                cursor.execute(
+                    """
+                    INSERT INTO users (user_id, username, full_name, is_active, created_at)
+                    SELECT user_id, username, full_name, 1, created_at
+                    FROM users_old
+                    ORDER BY created_at ASC, rowid ASC
+                    """
+                )
+                cursor.execute("DROP TABLE users_old")
+            elif "is_active" not in cols:
+                cursor.execute("ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1")
+            conn.commit()
+
+    if is_supabase_enabled():
+        try:
+            resp = _HTTP.get(
+                _sb_url("users"),
+                headers=_sb_headers(),
+                params={"select": "id", "limit": "1"},
+                timeout=_TIMEOUT,
             )
-            cursor.execute(
-                """
-                INSERT INTO users (user_id, username, full_name, is_active, created_at)
-                SELECT user_id, username, full_name, 1, created_at
-                FROM users_old
-                ORDER BY created_at ASC, rowid ASC
-                """
-            )
-            cursor.execute("DROP TABLE users_old")
-        elif "is_active" not in cols:
-            cursor.execute("ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1")
-
-        conn.commit()
+            if resp.status_code == 200:
+                logger.info("✅ Supabase va lokal SQLite bazalari tayyor!")
+            else:
+                logger.warning(
+                    f"⚠️ Supabase tekshiruv javobi ({resp.status_code}): {resp.text[:200]}. "
+                    "Supabase SQL Editor da supabase_setup.sql ni ishga tushirganingizni tekshiring."
+                )
+        except Exception as exc:
+            logger.warning(f"⚠️ Supabase ulanishini tekshirishda xatolik: {exc}")
 
 
-def register_user(
+def _sqlite_register_user(
     user_id: int,
     username: str | None = None,
     full_name: str | None = None,
+    preferred_id: int | None = None,
 ) -> tuple[bool, int | None]:
-    """
-    Foydalanuvchini bazaga ketma-ket ID (1, 2, 3...) bilan saqlaydi.
-    Yangi bo'lsa (True, id), mavjud bo'lsa profilni yangilab (False, id) qaytaradi.
-    """
-    if is_supabase_enabled():
-        try:
-            existing = _sb_get_user(user_id)
-            if existing is None:
-                resp = _HTTP.post(
-                    _sb_url("users"),
-                    headers=_sb_headers({"Prefer": "return=representation"}),
-                    json={
-                        "user_id": user_id,
-                        "username": username,
-                        "full_name": full_name,
-                        "is_active": True,
-                    },
-                    timeout=_TIMEOUT,
-                )
-                if resp.status_code == 409:
-                    dup = _sb_get_user(user_id)
-                    return False, (dup["id"] if dup else None)
-                resp.raise_for_status()
-                created = resp.json()
-                seq_id = created[0]["id"] if created else None
-                return True, seq_id
-
-            if (
-                existing["username"] != username
-                or existing["full_name"] != full_name
-                or existing["is_active"] != 1
-            ):
-                patch_resp = _HTTP.patch(
-                    _sb_url("users"),
-                    headers=_sb_headers(),
-                    params={"user_id": f"eq.{user_id}"},
-                    json={
-                        "username": username,
-                        "full_name": full_name,
-                        "is_active": True,
-                    },
-                    timeout=_TIMEOUT,
-                )
-                patch_resp.raise_for_status()
-            return False, existing["id"]
-        except Exception as exc:
-            logger.warning(f"Supabase xatoligi (register_user): {exc}")
-            return False, None
-
     try:
         with _connect_sqlite() as conn:
             cursor = conn.cursor()
@@ -215,6 +164,22 @@ def register_user(
             ).fetchone()
 
             if row is None:
+                if preferred_id is not None:
+                    taken = cursor.execute(
+                        "SELECT 1 FROM users WHERE id = ?",
+                        (preferred_id,),
+                    ).fetchone()
+                    if taken is None:
+                        cursor.execute(
+                            """
+                            INSERT INTO users (id, user_id, username, full_name, is_active)
+                            VALUES (?, ?, ?, ?, 1)
+                            """,
+                            (preferred_id, user_id, username, full_name),
+                        )
+                        conn.commit()
+                        return True, preferred_id
+
                 cursor.execute(
                     """
                     INSERT INTO users (user_id, username, full_name, is_active)
@@ -243,6 +208,66 @@ def register_user(
     except Exception as exc:
         logger.warning(f"SQLite xatoligi (register_user): {exc}")
         return False, None
+
+
+def register_user(
+    user_id: int,
+    username: str | None = None,
+    full_name: str | None = None,
+) -> tuple[bool, int | None]:
+    """
+    Foydalanuvchini Supabase va botning lokal bazasiga ketma-ket ID (1, 2, 3...) bilan saqlaydi.
+    Yangi bo'lsa (True, id), mavjud bo'lsa profilni yangilab (False, id) qaytaradi.
+    """
+    if is_supabase_enabled():
+        try:
+            existing = _sb_get_user(user_id)
+            if existing is None:
+                resp = _HTTP.post(
+                    _sb_url("users"),
+                    headers=_sb_headers({"Prefer": "return=representation"}),
+                    json={
+                        "user_id": user_id,
+                        "username": username,
+                        "full_name": full_name,
+                        "is_active": True,
+                    },
+                    timeout=_TIMEOUT,
+                )
+                if resp.status_code == 409:
+                    dup = _sb_get_user(user_id)
+                    seq_id = dup["id"] if dup else None
+                    _sqlite_register_user(user_id, username, full_name, preferred_id=seq_id)
+                    return False, seq_id
+                resp.raise_for_status()
+                created = resp.json()
+                seq_id = created[0]["id"] if created else None
+                _sqlite_register_user(user_id, username, full_name, preferred_id=seq_id)
+                return True, seq_id
+
+            if (
+                existing["username"] != username
+                or existing["full_name"] != full_name
+                or existing["is_active"] != 1
+            ):
+                patch_resp = _HTTP.patch(
+                    _sb_url("users"),
+                    headers=_sb_headers(),
+                    params={"user_id": f"eq.{user_id}"},
+                    json={
+                        "username": username,
+                        "full_name": full_name,
+                        "is_active": True,
+                    },
+                    timeout=_TIMEOUT,
+                )
+                patch_resp.raise_for_status()
+            _sqlite_register_user(user_id, username, full_name, preferred_id=existing["id"])
+            return False, existing["id"]
+        except Exception as exc:
+            logger.warning(f"Supabase xatoligi (register_user), lokal bazaga saqlanmoqda: {exc}")
+
+    return _sqlite_register_user(user_id, username, full_name)
 
 
 def add_user(user_id: int, username: str | None = None, full_name: str | None = None) -> bool:
@@ -288,7 +313,6 @@ def mark_user_left(
                 resp.raise_for_status()
         except Exception as exc:
             logger.warning(f"Supabase xatoligi (mark_user_left): {exc}")
-        return
 
     try:
         with _connect_sqlite() as conn:
@@ -321,8 +345,8 @@ def get_users_count() -> int:
         try:
             resp = _HTTP.get(
                 _sb_url("users"),
-                headers=_sb_headers({"Prefer": "count=exact", "Range": "0-0"}),
-                params={"select": "id"},
+                headers=_sb_headers({"Prefer": "count=exact"}),
+                params={"select": "id", "limit": "1"},
                 timeout=_TIMEOUT,
             )
             if resp.status_code in (200, 206):
@@ -331,10 +355,11 @@ def get_users_count() -> int:
                     total_str = content_range.split("/")[-1]
                     if total_str.isdigit():
                         return int(total_str)
+                rows = resp.json()
+                return len(rows) if isinstance(rows, list) else 0
             resp.raise_for_status()
         except Exception as exc:
             logger.warning(f"Supabase xatoligi (get_users_count): {exc}")
-            return 0
 
     try:
         with _connect_sqlite() as conn:
@@ -352,7 +377,6 @@ def get_user_record(user_id: int) -> dict | None:
             return _sb_get_user(user_id)
         except Exception as exc:
             logger.warning(f"Supabase xatoligi (get_user_record): {exc}")
-            return None
 
     try:
         with _connect_sqlite() as conn:
@@ -389,7 +413,6 @@ def get_all_users(limit: int = 15, offset: int = 0) -> list[dict]:
             return [_normalize_row(r) for r in resp.json()]
         except Exception as exc:
             logger.warning(f"Supabase xatoligi (get_all_users): {exc}")
-            return []
 
     try:
         with _connect_sqlite() as conn:
