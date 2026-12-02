@@ -12,6 +12,9 @@ BOT_TOKEN = (
 # Veb server porti (standart 8000 yoki environment orqali)
 PORT = int(os.getenv("PORT", "8000"))
 
+# Admin Telegram ID (yangi qo'shilgan foydalanuvchi profillari yuboriladi)
+ADMIN_ID = int(os.getenv("ADMIN_ID", "9241559777"))
+
 # Papkalar
 BASE_DIR = Path(__file__).resolve().parent
 ASSETS_DIR = BASE_DIR / "assets"

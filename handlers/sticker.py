@@ -1,6 +1,8 @@
 import asyncio
+from collections import OrderedDict
 import html
 import io
+import uuid
 from aiogram import Router, F
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
@@ -14,11 +16,13 @@ from aiogram.types import (
     Message,
     ReplyKeyboardMarkup,
 )
-from services.sticker_maker import create_sticker_webp, extract_subject_png
+from services.sticker_maker import create_sticker_outputs, extract_subject_png
 
 router = Router()
 
 MAX_TEXT_LEN = 60
+MAX_DOWNLOAD_CACHE = 40
+_DOWNLOAD_CACHE: OrderedDict[str, tuple[bytes, bytes]] = OrderedDict()
 
 MENU_BUTTON_TEXTS = {
     "⚽ DLS Karta Yasash",
@@ -78,8 +82,20 @@ def get_style_keyboard(position: str = "bottom") -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
-def get_after_sticker_keyboard() -> InlineKeyboardMarkup:
+def _store_download_files(webp_bytes: bytes, png_bytes: bytes) -> str:
+    token = uuid.uuid4().hex[:10]
+    _DOWNLOAD_CACHE[token] = (webp_bytes, png_bytes)
+    while len(_DOWNLOAD_CACHE) > MAX_DOWNLOAD_CACHE:
+        _DOWNLOAD_CACHE.popitem(last=False)
+    return token
+
+
+def get_after_sticker_keyboard(dl_token: str) -> InlineKeyboardMarkup:
     buttons = [
+        [
+            InlineKeyboardButton(text="📥 WEBP yuklab olish", callback_data=f"stk_dl_webp_{dl_token}"),
+            InlineKeyboardButton(text="🖼️ PNG yuklab olish", callback_data=f"stk_dl_png_{dl_token}"),
+        ],
         [InlineKeyboardButton(text="🎨 Yana stiker yasash", callback_data="open_sticker")],
         [InlineKeyboardButton(text="🔙 Asosiy Menyu", callback_data="open_main_menu")],
     ]
@@ -146,8 +162,8 @@ async def _build_and_send_sticker(
 
     loading_msg = await message.answer("⏳ <b>Stiker tayyorlanmoqda...</b>", parse_mode="HTML")
     try:
-        webp_bytes = await asyncio.to_thread(
-            create_sticker_webp,
+        webp_bytes, png_bytes = await asyncio.to_thread(
+            create_sticker_outputs,
             subject_png,
             text,
             text_color,
@@ -155,14 +171,16 @@ async def _build_and_send_sticker(
         )
         await loading_msg.delete()
 
+        dl_token = _store_download_files(webp_bytes, png_bytes)
         from handlers.start import get_main_keyboard
 
         sticker_file = BufferedInputFile(webp_bytes, filename="sticker.webp")
         await message.answer_sticker(sticker=sticker_file, reply_markup=get_main_keyboard())
         await message.answer(
-            "✅ <b>Stikeringiz tayyor!</b>\n"
-            "<i>Uni saqlab olish uchun stiker ustiga bosib \"Sevimlilarga qo'shish\"ni tanlashingiz mumkin.</i>",
-            reply_markup=get_after_sticker_keyboard(),
+            "✅ <b>Stikeringiz tayyor!</b>\n\n"
+            "• Telegramda saqlash uchun stiker ustiga bosib <b>«Sevimlilarga qo'shish»</b>ni tanlang.\n"
+            "• Qurilmangizga fayl sifatida yuklab olish uchun quyidagi tugmalardan foydalaning: 👇",
+            reply_markup=get_after_sticker_keyboard(dl_token),
             parse_mode="HTML",
         )
     except Exception:
@@ -335,6 +353,34 @@ async def handle_edit_text(callback: CallbackQuery, state: FSMContext):
         f"<i>(Maksimum {MAX_TEXT_LEN} ta belgi)</i>",
         parse_mode="HTML",
     )
+
+
+@router.callback_query(F.data.startswith("stk_dl_"))
+async def handle_download_sticker_file(callback: CallbackQuery):
+    parts = callback.data.split("_", 3)
+    if len(parts) != 4:
+        await callback.answer("⚠️ Noto'g'ri so'rov.", show_alert=True)
+        return
+
+    fmt, token = parts[2], parts[3]
+    cached = _DOWNLOAD_CACHE.get(token)
+    if not cached:
+        await callback.answer(
+            "⚠️ Yuklash muddati tugagan. Iltimos, stikerni qaytadan yasang.",
+            show_alert=True,
+        )
+        return
+
+    webp_bytes, png_bytes = cached
+    if fmt == "webp":
+        doc_file = BufferedInputFile(webp_bytes, filename="stiker.webp")
+        caption = "📥 <b>Tayyor stiker (WEBP)</b> — @Stickers botiga yoki qurilmangizga saqlash uchun."
+    else:
+        doc_file = BufferedInputFile(png_bytes, filename="stiker.png")
+        caption = "🖼️ <b>Shaffof stiker rasmi (PNG)</b> — galereyaga saqlash va dizaynlar uchun."
+
+    await callback.answer("Fayl yuborilmoqda...")
+    await callback.message.answer_document(document=doc_file, caption=caption, parse_mode="HTML")
 
 
 @router.callback_query(F.data.startswith("stk_color_"), StickerStates.waiting_for_style)

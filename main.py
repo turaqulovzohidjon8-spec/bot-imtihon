@@ -36,7 +36,8 @@ class CustomAiohttpSession(AiohttpSession):
 
 from config import BOT_TOKEN, PORT
 from handlers import start, dls_card, names, greeting_video, remove_bg, sticker
-from services.db import add_user, init_db
+from services.db import init_db
+from services.user_tracker import register_and_notify
 from aiogram import BaseMiddleware
 from aiogram.types import BotCommand
 from typing import Callable, Dict, Any, Awaitable
@@ -50,8 +51,9 @@ class UserTrackingMiddleware(BaseMiddleware):
         data: Dict[str, Any]
     ) -> Any:
         user = data.get("event_from_user")
+        bot = data.get("bot") or getattr(event, "bot", None)
         if user and not user.is_bot:
-            add_user(user.id, user.username, user.full_name)
+            await register_and_notify(bot, user)
         return await handler(event, data)
 
 logging.basicConfig(

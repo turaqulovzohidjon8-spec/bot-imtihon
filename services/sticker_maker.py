@@ -149,15 +149,14 @@ def _fit_text_layout(
     return best_result  # eng kichik shrift varianti
 
 
-def create_sticker_webp(
+def _render_sticker_canvas(
     subject_png_bytes: bytes,
     text: str | None = None,
     text_color: str = "white",
     text_position: str = "bottom",
-) -> bytes:
+) -> Image.Image:
     """
-    Orqa foni tozalangan rasmga ixtiyoriy matn qo'shib,
-    Telegram talablariga mos (512x512, <=512KB) shaffof WEBP stiker yasaydi.
+    Orqa foni tozalangan rasm va ixtiyoriy matndan 512x512 RGBA stiker kanvasini chizadi.
     """
     with Image.open(io.BytesIO(subject_png_bytes)) as src:
         subject = src.convert("RGBA")
@@ -238,12 +237,47 @@ def create_sticker_webp(
             spacing=spacing,
         )
 
-    # Telegram stikeri 512 KB dan oshmasligini kafolatlash
+    return canvas
+
+
+def _encode_webp(canvas: Image.Image) -> bytes:
     for quality in (92, 85, 75, 65, 50):
         out_buf = io.BytesIO()
         canvas.save(out_buf, format="WEBP", lossless=False, quality=quality, method=6)
         data = out_buf.getvalue()
         if len(data) <= MAX_STICKER_BYTES:
             return data
-
     return data
+
+
+def _encode_png(canvas: Image.Image) -> bytes:
+    out_buf = io.BytesIO()
+    canvas.save(out_buf, format="PNG", optimize=True)
+    return out_buf.getvalue()
+
+
+def create_sticker_outputs(
+    subject_png_bytes: bytes,
+    text: str | None = None,
+    text_color: str = "white",
+    text_position: str = "bottom",
+) -> tuple[bytes, bytes]:
+    """
+    Telegram stikeri uchun tayyor WEBP va yuklab olish uchun shaffof PNG baytlarini qaytaradi.
+    """
+    canvas = _render_sticker_canvas(subject_png_bytes, text, text_color, text_position)
+    return _encode_webp(canvas), _encode_png(canvas)
+
+
+def create_sticker_webp(
+    subject_png_bytes: bytes,
+    text: str | None = None,
+    text_color: str = "white",
+    text_position: str = "bottom",
+) -> bytes:
+    """
+    Orqa foni tozalangan rasmga ixtiyoriy matn qo'shib,
+    Telegram talablariga mos (512x512, <=512KB) shaffof WEBP stiker yasaydi.
+    """
+    canvas = _render_sticker_canvas(subject_png_bytes, text, text_color, text_position)
+    return _encode_webp(canvas)

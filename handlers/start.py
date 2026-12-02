@@ -2,12 +2,14 @@ import html
 from aiogram import Router, F
 from aiogram.filters import CommandStart, Command
 from aiogram.types import (
-    Message, CallbackQuery,
+    Message, CallbackQuery, ChatMemberUpdated,
     ReplyKeyboardMarkup, KeyboardButton,
     InlineKeyboardMarkup, InlineKeyboardButton
 )
 from aiogram.fsm.context import FSMContext
-from services.db import add_user, get_users_count
+from config import ADMIN_ID
+from services.db import get_users_count, mark_user_left
+from services.user_tracker import format_admin_users_page, register_and_notify
 
 router = Router()
 
@@ -45,10 +47,11 @@ def get_main_inline_keyboard():
     ]
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
-def get_about_inline_keyboard():
-    buttons = [
-        [InlineKeyboardButton(text="🔙 Asosiy Menyu", callback_data="open_main_menu")]
-    ]
+def get_about_inline_keyboard(is_admin: bool = False):
+    buttons = []
+    if is_admin:
+        buttons.append([InlineKeyboardButton(text="📋 Qo'shilganlar ro'yxati (Baza)", callback_data="admin_users_0")])
+    buttons.append([InlineKeyboardButton(text="🔙 Asosiy Menyu", callback_data="open_main_menu")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 def get_welcome_text(full_name: str) -> str:
@@ -71,11 +74,7 @@ async def cmd_start(message: Message, state: FSMContext):
     await state.clear()
     
     if message.from_user:
-        add_user(
-            user_id=message.from_user.id,
-            username=message.from_user.username,
-            full_name=message.from_user.full_name
-        )
+        await register_and_notify(message.bot, message.from_user)
     
     welcome_text = get_welcome_text(message.from_user.full_name if message.from_user else "Foydalanuvchi")
     await message.answer(
@@ -113,13 +112,19 @@ async def back_to_main(message: Message, state: FSMContext):
         parse_mode="HTML"
     )
 
-def get_about_text():
+def get_about_text(is_admin: bool = False):
     total_users = get_users_count()
+    admin_note = (
+        "\n\n👑 <i>Admin panel: Qo'shilgan va chiqib ketgan barcha foydalanuvchilar "
+        "tartib raqami (1, 2, 3...) bilan bazada saqlangan.</i>"
+        if is_admin
+        else ""
+    )
     return (
         "ℹ️ <b>Bot haqida ma'lumot:</b>\n\n"
         f"📊 <b>Foydalanuvchilar statistikasi:</b>\n"
         f"👥 <b>Jami foydalanuvchilar soni:</b> <code>{total_users}</code> ta\n"
-        f"<i>(Har bir Telegram akkaunt faqat 1 marta hisoblanadi. Botni o'chirib qayta start bosilsa ham hisob 1 tadan oshmaydi)</i>\n\n"
+        f"<i>(Har bir Telegram akkaunt bazaga 1, 2, 3... tartib raqami bilan saqlanadi va chiqib ketsa ham o'chmaydi)</i>\n\n"
         "Ushbu bot bitta joyda 5 ta kuchli xizmatni birlashtiradi:\n"
         "1. <b>DLS Karta Generator</b> - DLS 24/25 o'yinidagi barcha 14 xil fon bilan afsonaviy karta yaratish.\n"
         "2. <b>Ismlar ensiklopediyasi</b> - Ismlar.com va akademik lug'atlar orqali ismlar ma'nosi.\n"
@@ -127,27 +132,67 @@ def get_about_text():
         "4. <b>Orqa Fon Tozalash (Remove BG)</b> - Rasm orqa fonini qirqib olish va shaffof PNG qilish.\n"
         "5. <b>Stiker Yasash</b> - Rasm orqa fonini olib, ixtiyoriy matn bilan tayyor Telegram stiker yaratish.\n\n"
         "⚡ <i>Tezkor, sifatli va doimiy yangilanib boruvchi universal bot.</i>"
+        f"{admin_note}"
     )
+
 
 @router.message(Command("about"))
 @router.message(F.text.lower().contains("bot haqida") | (F.text == "ℹ️ Bot Haqida"))
 async def about_bot(message: Message):
     if message.from_user:
-        add_user(
-            user_id=message.from_user.id,
-            username=message.from_user.username,
-            full_name=message.from_user.full_name
-        )
-    await message.answer(get_about_text(), reply_markup=get_about_inline_keyboard(), parse_mode="HTML")
+        await register_and_notify(message.bot, message.from_user)
+    is_admin = bool(message.from_user and message.from_user.id == ADMIN_ID)
+    await message.answer(
+        get_about_text(is_admin=is_admin),
+        reply_markup=get_about_inline_keyboard(is_admin=is_admin),
+        parse_mode="HTML",
+    )
+
 
 @router.callback_query(F.data == "open_about")
 async def about_bot_callback(callback: CallbackQuery):
     if callback.from_user:
-        add_user(
-            user_id=callback.from_user.id,
-            username=callback.from_user.username,
-            full_name=callback.from_user.full_name
-        )
-    await callback.message.edit_text(get_about_text(), reply_markup=get_about_inline_keyboard(), parse_mode="HTML")
+        await register_and_notify(callback.bot, callback.from_user)
+    is_admin = bool(callback.from_user and callback.from_user.id == ADMIN_ID)
+    await callback.message.edit_text(
+        get_about_text(is_admin=is_admin),
+        reply_markup=get_about_inline_keyboard(is_admin=is_admin),
+        parse_mode="HTML",
+    )
     await callback.answer()
+
+
+@router.callback_query(F.data.startswith("admin_users_"))
+async def admin_users_callback(callback: CallbackQuery):
+    if not callback.from_user or callback.from_user.id != ADMIN_ID:
+        await callback.answer("⛔ Bu bo'lim faqat bot admini uchun.", show_alert=True)
+        return
+
+    try:
+        page = int(callback.data.split("_")[2])
+    except (IndexError, ValueError):
+        page = 0
+
+    text, markup = format_admin_users_page(page=page)
+    try:
+        await callback.message.edit_text(text, reply_markup=markup, parse_mode="HTML")
+    except Exception:
+        pass
+    await callback.answer()
+
+
+@router.my_chat_member()
+async def handle_my_chat_member(event: ChatMemberUpdated):
+    if event.chat.type != "private" or not event.from_user or event.from_user.is_bot:
+        return
+
+    new_status = event.new_chat_member.status
+    if new_status in ("kicked", "left"):
+        mark_user_left(
+            user_id=event.from_user.id,
+            username=event.from_user.username,
+            full_name=event.from_user.full_name,
+        )
+    elif new_status == "member":
+        await register_and_notify(event.bot, event.from_user)
 
