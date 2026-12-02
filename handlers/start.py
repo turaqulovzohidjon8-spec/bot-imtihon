@@ -1,3 +1,4 @@
+import asyncio
 import html
 from aiogram import Router, F
 from aiogram.filters import CommandStart, Command
@@ -8,7 +9,7 @@ from aiogram.types import (
 )
 from aiogram.fsm.context import FSMContext
 from config import ADMIN_ID
-from services.db import get_users_count, mark_user_left
+from services.db import get_storage_label, get_users_count, mark_user_left
 from services.user_tracker import format_admin_users_page, register_and_notify
 
 router = Router()
@@ -121,9 +122,11 @@ async def back_to_main(message: Message, state: FSMContext):
 
 def get_about_text(is_admin: bool = False):
     total_users = get_users_count()
+    storage_info = f"\n🗄️ <b>Baza turi:</b> {html.escape(get_storage_label())}" if is_admin else ""
     admin_note = (
         "\n\n👑 <i>Admin panel: Qo'shilgan va chiqib ketgan barcha foydalanuvchilar "
         "tartib raqami (1, 2, 3...) bilan bazada saqlangan.</i>"
+        f"{storage_info}"
         if is_admin
         else ""
     )
@@ -150,8 +153,9 @@ async def about_bot(message: Message):
     if message.from_user:
         await register_and_notify(message.bot, message.from_user)
     is_admin = bool(message.from_user and message.from_user.id == ADMIN_ID)
+    text = await asyncio.to_thread(get_about_text, is_admin)
     await message.answer(
-        get_about_text(is_admin=is_admin),
+        text,
         reply_markup=get_about_inline_keyboard(is_admin=is_admin),
         parse_mode="HTML",
     )
@@ -162,8 +166,9 @@ async def about_bot_callback(callback: CallbackQuery):
     if callback.from_user:
         await register_and_notify(callback.bot, callback.from_user)
     is_admin = bool(callback.from_user and callback.from_user.id == ADMIN_ID)
+    text = await asyncio.to_thread(get_about_text, is_admin)
     await callback.message.edit_text(
-        get_about_text(is_admin=is_admin),
+        text,
         reply_markup=get_about_inline_keyboard(is_admin=is_admin),
         parse_mode="HTML",
     )
@@ -181,7 +186,7 @@ async def admin_users_callback(callback: CallbackQuery):
     except (IndexError, ValueError):
         page = 0
 
-    text, markup = format_admin_users_page(page=page)
+    text, markup = await asyncio.to_thread(format_admin_users_page, page=page)
     try:
         await callback.message.edit_text(text, reply_markup=markup, parse_mode="HTML")
     except Exception:
@@ -196,7 +201,8 @@ async def handle_my_chat_member(event: ChatMemberUpdated):
 
     new_status = event.new_chat_member.status
     if new_status in ("kicked", "left"):
-        mark_user_left(
+        await asyncio.to_thread(
+            mark_user_left,
             user_id=event.from_user.id,
             username=event.from_user.username,
             full_name=event.from_user.full_name,

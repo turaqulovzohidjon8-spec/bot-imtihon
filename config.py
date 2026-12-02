@@ -15,6 +15,18 @@ PORT = int(os.getenv("PORT", "8000"))
 # Admin Telegram ID (yangi qo'shilgan foydalanuvchi profillari yuboriladi)
 ADMIN_ID = int(os.getenv("ADMIN_ID", "9241559777"))
 
+# Supabase sozlamalari (Render'da doimiy baza uchun)
+SUPABASE_URL = (
+    os.getenv("SUPABASE_URL")
+    or "https://usfebiutuiejeruyjqmg.supabase.co"
+).strip().rstrip("/")
+SUPABASE_KEY = (
+    os.getenv("SUPABASE_KEY")
+    or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+    or os.getenv("SUPABASE_ANON_KEY")
+    or "sb_publishable_idLXE4nQzm-Aa9g2L_0qWA_U_fqFpO2"
+).strip()
+
 # Papkalar
 BASE_DIR = Path(__file__).resolve().parent
 ASSETS_DIR = BASE_DIR / "assets"

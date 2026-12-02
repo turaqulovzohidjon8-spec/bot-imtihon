@@ -1,3 +1,4 @@
+import asyncio
 import html
 import logging
 from aiogram import Bot
@@ -84,14 +85,15 @@ async def register_and_notify(bot: Bot | None, user: User | None) -> int | None:
     if user is None or user.is_bot:
         return None
 
-    is_new, seq_id = register_user(
+    is_new, seq_id = await asyncio.to_thread(
+        register_user,
         user_id=user.id,
         username=user.username,
         full_name=user.full_name,
     )
 
     if is_new and bot is not None and ADMIN_ID:
-        record = get_user_record(user.id)
+        record = await asyncio.to_thread(get_user_record, user.id)
         safe_name = html.escape(user.full_name or "Noma'lum")
         username_str = f"@{html.escape(user.username)}" if user.username else "<i>mavjud emas</i>"
         created_at = html.escape(str(record["created_at"])) if record else "-"
@@ -104,7 +106,8 @@ async def register_and_notify(bot: Bot | None, user: User | None) -> int | None:
             f"🆔 <b>Telegram ID:</b> <code>{user.id}</code>\n"
             f"📅 <b>Qo'shilgan vaqti:</b> <code>{created_at}</code>\n"
         )
-        admin_text, markup = format_admin_users_page(
+        admin_text, markup = await asyncio.to_thread(
+            format_admin_users_page,
             page=None,
             header_prefix=header,
             include_back_to_about=False,
