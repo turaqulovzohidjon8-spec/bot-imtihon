@@ -2,8 +2,10 @@ import asyncio
 from collections import OrderedDict
 import html
 import io
+import logging
 import uuid
 from aiogram import Router, F
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -12,11 +14,15 @@ from aiogram.types import (
     CallbackQuery,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    InputSticker,
     KeyboardButton,
     Message,
     ReplyKeyboardMarkup,
+    User,
 )
 from services.sticker_maker import create_sticker_outputs, extract_subject_png
+
+logger = logging.getLogger(__name__)
 
 router = Router()
 
@@ -30,6 +36,7 @@ MENU_BUTTON_TEXTS = {
     "🎬 Tabrik Video Yasash",
     "🖼️ Orqa Fon Olish",
     "🎨 Stiker Yasash",
+    "📥 Video Yuklash",
     "ℹ️ Bot Haqida",
     "🔙 Asosiy Menyu",
 }
@@ -90,16 +97,94 @@ def _store_download_files(webp_bytes: bytes, png_bytes: bytes) -> str:
     return token
 
 
-def get_after_sticker_keyboard(dl_token: str) -> InlineKeyboardMarkup:
-    buttons = [
+def get_after_sticker_keyboard(dl_token: str, pack_name: str | None = None) -> InlineKeyboardMarkup:
+    buttons = []
+    if pack_name:
+        buttons.append(
+            [
+                InlineKeyboardButton(
+                    text="📦 Stikerlarga qo'shish (Stiker pak)",
+                    url=f"https://t.me/addstickers/{pack_name}",
+                )
+            ]
+        )
+    buttons.extend(
         [
-            InlineKeyboardButton(text="📥 WEBP yuklab olish", callback_data=f"stk_dl_webp_{dl_token}"),
-            InlineKeyboardButton(text="🖼️ PNG yuklab olish", callback_data=f"stk_dl_png_{dl_token}"),
-        ],
-        [InlineKeyboardButton(text="🎨 Yana stiker yasash", callback_data="open_sticker")],
-        [InlineKeyboardButton(text="🔙 Asosiy Menyu", callback_data="open_main_menu")],
-    ]
+            [
+                InlineKeyboardButton(text="📥 WEBP yuklab olish", callback_data=f"stk_dl_webp_{dl_token}"),
+                InlineKeyboardButton(text="🖼️ PNG yuklab olish", callback_data=f"stk_dl_png_{dl_token}"),
+            ],
+            [InlineKeyboardButton(text="🎨 Yana stiker yasash", callback_data="open_sticker")],
+            [InlineKeyboardButton(text="🔙 Asosiy Menyu", callback_data="open_main_menu")],
+        ]
+    )
     return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+async def _add_to_user_sticker_pack(
+    message: Message,
+    user: User | None,
+    webp_bytes: bytes,
+) -> tuple[str | None, str | None]:
+    """
+    Stikerni foydalanuvchining shaxsiy Telegram stiker pakiga qo'shadi,
+    shunda stiker bosilganda "Stikerlarga qo'shish" tugmasi chiqadi.
+    """
+    if user is None or user.is_bot:
+        return None, None
+
+    try:
+        me = await message.bot.get_me()
+        bot_username = me.username
+        if not bot_username:
+            return None, None
+
+        first = (user.first_name or "Mening").strip()[:25]
+        pack_title = f"{first} stikerlari (@{bot_username})"[:64]
+
+        for suffix in ("", "_2", "_3", "_4", "_5"):
+            pack_name = f"u{user.id}{suffix}_by_{bot_username}"
+            if len(pack_name) > 64:
+                continue
+
+            input_sticker = InputSticker(
+                sticker=BufferedInputFile(webp_bytes, filename="sticker.webp"),
+                format="static",
+                emoji_list=["🎨"],
+            )
+
+            try:
+                existing = await message.bot.get_sticker_set(name=pack_name)
+                if len(existing.stickers) >= 120:
+                    continue
+                await message.bot.add_sticker_to_set(
+                    user_id=user.id,
+                    name=pack_name,
+                    sticker=input_sticker,
+                )
+            except TelegramBadRequest as err:
+                err_msg = str(err).upper()
+                if "STICKERSET_INVALID" in err_msg:
+                    await message.bot.create_new_sticker_set(
+                        user_id=user.id,
+                        name=pack_name,
+                        title=pack_title,
+                        stickers=[input_sticker],
+                    )
+                elif "STICKERS_TOO_MUCH" in err_msg:
+                    continue
+                else:
+                    logger.warning(f"Stiker pak xatoligi ({pack_name}): {err}")
+                    return None, None
+
+            updated = await message.bot.get_sticker_set(name=pack_name)
+            if updated.stickers:
+                return updated.stickers[-1].file_id, pack_name
+            return None, pack_name
+    except Exception as exc:
+        logger.warning(f"Shaxsiy stiker pak yaratishda xatolik: {exc}")
+
+    return None, None
 
 
 async def _send_sticker_intro(target_message: Message, state: FSMContext) -> None:
@@ -146,6 +231,7 @@ async def _process_uploaded_image(message: Message, state: FSMContext, raw_bytes
 async def _build_and_send_sticker(
     message: Message,
     state: FSMContext,
+    user: User | None = None,
     text: str | None = None,
     text_color: str = "white",
     text_position: str = "bottom",
@@ -169,18 +255,29 @@ async def _build_and_send_sticker(
             text_color,
             text_position,
         )
+        pack_file_id, pack_name = await _add_to_user_sticker_pack(
+            message,
+            user or message.from_user,
+            webp_bytes,
+        )
         await loading_msg.delete()
 
         dl_token = _store_download_files(webp_bytes, png_bytes)
         from handlers.start import get_main_keyboard
 
-        sticker_file = BufferedInputFile(webp_bytes, filename="sticker.webp")
-        await message.answer_sticker(sticker=sticker_file, reply_markup=get_main_keyboard())
+        sticker_to_send = pack_file_id or BufferedInputFile(webp_bytes, filename="sticker.webp")
+        await message.answer_sticker(sticker=sticker_to_send, reply_markup=get_main_keyboard())
+
+        pack_hint = (
+            "• <b>Stikerlarga qo'shish</b> uchun yuqoridagi stikerni bosing yoki quyidagi «📦 Stikerlarga qo'shish» tugmasidan foydalaning.\n"
+            if pack_name
+            else "• Telegramda saqlash uchun stiker ustiga bosib ko'ring.\n"
+        )
         await message.answer(
             "✅ <b>Stikeringiz tayyor!</b>\n\n"
-            "• Telegramda saqlash uchun stiker ustiga bosib <b>«Sevimlilarga qo'shish»</b>ni tanlang.\n"
-            "• Qurilmangizga fayl sifatida yuklab olish uchun quyidagi tugmalardan foydalaning: 👇",
-            reply_markup=get_after_sticker_keyboard(dl_token),
+            f"{pack_hint}"
+            "• Qurilmangizga fayl sifatida yuklab olish uchun WEBP/PNG tugmalarini bosing: 👇",
+            reply_markup=get_after_sticker_keyboard(dl_token, pack_name=pack_name),
             parse_mode="HTML",
         )
     except Exception:
@@ -263,7 +360,7 @@ async def handle_no_text(callback: CallbackQuery, state: FSMContext):
         await callback.message.delete()
     except Exception:
         pass
-    await _build_and_send_sticker(callback.message, state, text=None)
+    await _build_and_send_sticker(callback.message, state, user=callback.from_user, text=None)
 
 
 @router.callback_query(F.data == "stk_add_text", StickerStates.waiting_for_text_choice)
@@ -397,6 +494,7 @@ async def handle_select_color(callback: CallbackQuery, state: FSMContext):
     await _build_and_send_sticker(
         callback.message,
         state,
+        user=callback.from_user,
         text=text,
         text_color=color,
         text_position=position,

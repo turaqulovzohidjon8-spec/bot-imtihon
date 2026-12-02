@@ -25,6 +25,9 @@ def get_main_keyboard():
         ],
         [
             KeyboardButton(text="🎨 Stiker Yasash"),
+            KeyboardButton(text="📥 Video Yuklash")
+        ],
+        [
             KeyboardButton(text="ℹ️ Bot Haqida")
         ]
     ]
@@ -42,6 +45,9 @@ def get_main_inline_keyboard():
         ],
         [
             InlineKeyboardButton(text="🎨 Stiker Yasash", callback_data="open_sticker"),
+            InlineKeyboardButton(text="📥 Video Yuklash", callback_data="open_video_dl")
+        ],
+        [
             InlineKeyboardButton(text="ℹ️ Bot Haqida", callback_data="open_about")
         ]
     ]
@@ -64,7 +70,8 @@ def get_welcome_text(full_name: str) -> str:
         f"▫️ 📖 <b>Ismlar Ma'nosi</b> – Barcha ismlarning rasmiy va to'liq ma'nosini bilib oling.\n"
         f"▫️ 🎬 <b>Tabrik Video Yasash</b> – Ovozli, musiqali va fotosuratli maxsus bayram videolari yarating.\n"
         f"▫️ 🖼️ <b>Orqa Fon Olish</b> – Har qanday rasmning orqa fonini tozalab, shaffof PNG stikerga aylantiring.\n"
-        f"▫️ 🎨 <b>Stiker Yasash</b> – Rasmning orqa fonini olib, xohlasangiz matn qo'shib tayyor Telegram stiker yasang.\n\n"
+        f"▫️ 🎨 <b>Stiker Yasash</b> – Rasmning orqa fonini olib, xohlasangiz matn qo'shib tayyor Telegram stiker yasang.\n"
+        f"▫️ 📥 <b>Video Yuklash</b> – YouTube, Instagram, TikTok va boshqa saytlardan video yuklab oling.\n\n"
         f"<i>Quyidagi tugmalardan birini tanlang:</i> 👇"
     )
 
@@ -125,12 +132,13 @@ def get_about_text(is_admin: bool = False):
         f"📊 <b>Foydalanuvchilar statistikasi:</b>\n"
         f"👥 <b>Jami foydalanuvchilar soni:</b> <code>{total_users}</code> ta\n"
         f"<i>(Har bir Telegram akkaunt bazaga 1, 2, 3... tartib raqami bilan saqlanadi va chiqib ketsa ham o'chmaydi)</i>\n\n"
-        "Ushbu bot bitta joyda 5 ta kuchli xizmatni birlashtiradi:\n"
+        "Ushbu bot bitta joyda 6 ta kuchli xizmatni birlashtiradi:\n"
         "1. <b>DLS Karta Generator</b> - DLS 24/25 o'yinidagi barcha 14 xil fon bilan afsonaviy karta yaratish.\n"
         "2. <b>Ismlar ensiklopediyasi</b> - Ismlar.com va akademik lug'atlar orqali ismlar ma'nosi.\n"
         "3. <b>Tabrik Video Maker</b> - Musiqali va fotosuratli tantanali tabrik videoroliklar.\n"
         "4. <b>Orqa Fon Tozalash (Remove BG)</b> - Rasm orqa fonini qirqib olish va shaffof PNG qilish.\n"
-        "5. <b>Stiker Yasash</b> - Rasm orqa fonini olib, ixtiyoriy matn bilan tayyor Telegram stiker yaratish.\n\n"
+        "5. <b>Stiker Yasash</b> - Rasm orqa fonini olib, ixtiyoriy matn bilan tayyor Telegram stiker yaratish.\n"
+        "6. <b>Video Yuklash</b> - YouTube, Instagram, TikTok va boshqa platformalardan video yuklash.\n\n"
         "⚡ <i>Tezkor, sifatli va doimiy yangilanib boruvchi universal bot.</i>"
         f"{admin_note}"
     )

@@ -9,7 +9,7 @@ BOT_TOKEN = (
     or "8861624599:AAFBY2zsyMN5-qS63Dx3U65Vc0F12SdNmiM"
 )
 
-# Veb server porti (standart 8000 yoki environment orqali)
+# Veb server porti (standart 8000 yoki environment orqali) 
 PORT = int(os.getenv("PORT", "8000"))
 
 # Admin Telegram ID (yangi qo'shilgan foydalanuvchi profillari yuboriladi)

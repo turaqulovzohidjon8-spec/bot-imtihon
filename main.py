@@ -35,7 +35,7 @@ class CustomAiohttpSession(AiohttpSession):
         return self._session
 
 from config import BOT_TOKEN, PORT
-from handlers import start, dls_card, names, greeting_video, remove_bg, sticker
+from handlers import start, dls_card, names, greeting_video, remove_bg, sticker, video_download
 from services.db import init_db
 from services.user_tracker import register_and_notify
 from aiogram import BaseMiddleware
@@ -118,6 +118,7 @@ async def main():
     dp.include_router(greeting_video.router)
     dp.include_router(remove_bg.router)
     dp.include_router(sticker.router)
+    dp.include_router(video_download.router)
 
     # Veb serverni parallel ishga tushirish (Render / UptimeRobot uchun)
     web_runner = await start_web_server()
