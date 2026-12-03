@@ -11,5 +11,56 @@ CREATE TABLE IF NOT EXISTS public.users (
 CREATE INDEX IF NOT EXISTS idx_users_user_id ON public.users (user_id);
 
 -- Publishable key (sb_publishable_...) orqali bot yozishi/o'qishi uchun RLS ni o'chirish
--- (yoki xavfsizlik uchun Render'da SUPABASE_KEY ga sb_secret_... kalitini qo'yishingiz ham mumkin):
 ALTER TABLE public.users DISABLE ROW LEVEL SECURITY;
+
+-- Biror foydalanuvchi o'chirilganda tartib raqamlarini (1, 2, 3, 4...) bo'shliq qoldirmasdan qayta tartiblash:
+CREATE OR REPLACE FUNCTION public.renumber_users_id()
+RETURNS TRIGGER AS $$
+BEGIN
+    WITH numbered AS (
+        SELECT id, ROW_NUMBER() OVER (ORDER BY id ASC) AS new_id
+        FROM public.users
+    )
+    UPDATE public.users u
+    SET id = -n.new_id
+    FROM numbered n
+    WHERE u.id = n.id AND u.id <> n.new_id;
+
+    UPDATE public.users
+    SET id = -id
+    WHERE id < 0;
+
+    PERFORM setval(
+        pg_get_serial_sequence('public.users', 'id'),
+        COALESCE((SELECT MAX(id) FROM public.users), 0) + 1,
+        false
+    );
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_renumber_users_id ON public.users;
+CREATE TRIGGER trg_renumber_users_id
+AFTER DELETE ON public.users
+FOR EACH STATEMENT
+EXECUTE FUNCTION public.renumber_users_id();
+
+-- Hozir jadvalda uzilishlar bo'lsa (masalan 1, 2, 4, 5), darhol 1, 2, 3, 4 ga tuzatish:
+WITH numbered AS (
+    SELECT id, ROW_NUMBER() OVER (ORDER BY id ASC) AS new_id
+    FROM public.users
+)
+UPDATE public.users u
+SET id = -n.new_id
+FROM numbered n
+WHERE u.id = n.id AND u.id <> n.new_id;
+
+UPDATE public.users
+SET id = -id
+WHERE id < 0;
+
+SELECT setval(
+    pg_get_serial_sequence('public.users', 'id'),
+    COALESCE((SELECT MAX(id) FROM public.users), 0) + 1,
+    false
+);

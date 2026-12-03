@@ -54,6 +54,50 @@ def _normalize_row(row: dict) -> dict:
     }
 
 
+def _sb_compact_ids() -> int:
+    """
+    Supabase jadvalida o'chirilgan qatorlar sababli id da uzilish (1, 2, 4, 5) bo'lsa,
+    ularni 1, 2, 3, 4 ko'rinishida qayta tartiblaydi va jami sonni qaytaradi.
+    """
+    resp = _HTTP.get(
+        _sb_url("users"),
+        headers=_sb_headers(),
+        params={"select": "id", "order": "id.asc"},
+        timeout=_TIMEOUT,
+    )
+    resp.raise_for_status()
+    rows = resp.json() or []
+    for expected_id, row in enumerate(rows, start=1):
+        cur_id = row.get("id")
+        if cur_id is not None and cur_id != expected_id:
+            patch_resp = _HTTP.patch(
+                _sb_url("users"),
+                headers=_sb_headers(),
+                params={"id": f"eq.{cur_id}"},
+                json={"id": expected_id},
+                timeout=_TIMEOUT,
+            )
+            patch_resp.raise_for_status()
+    return len(rows)
+
+
+def _sqlite_compact_ids(conn: sqlite3.Connection) -> int:
+    rows = conn.execute("SELECT id FROM users ORDER BY id ASC").fetchall()
+    for expected_id, row in enumerate(rows, start=1):
+        cur_id = row["id"]
+        if cur_id != expected_id:
+            conn.execute("UPDATE users SET id = ? WHERE id = ?", (expected_id, cur_id))
+    total = len(rows)
+    try:
+        conn.execute(
+            "UPDATE sqlite_sequence SET seq = ? WHERE name = 'users'",
+            (total,),
+        )
+    except sqlite3.OperationalError:
+        pass
+    return total
+
+
 def _sb_get_user(user_id: int) -> dict | None:
     resp = _HTTP.get(
         _sb_url("users"),
@@ -128,6 +172,7 @@ def init_db() -> None:
                 cursor.execute("DROP TABLE users_old")
             elif "is_active" not in cols:
                 cursor.execute("ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1")
+            _sqlite_compact_ids(conn)
             conn.commit()
 
     if is_supabase_enabled():
@@ -139,6 +184,10 @@ def init_db() -> None:
                 timeout=_TIMEOUT,
             )
             if resp.status_code == 200:
+                try:
+                    _sb_compact_ids()
+                except Exception as exc:
+                    logger.warning(f"⚠️ Supabase id tartiblashda xatolik: {exc}")
                 logger.info("✅ Supabase va lokal SQLite bazalari tayyor!")
             else:
                 logger.warning(
@@ -164,6 +213,7 @@ def _sqlite_register_user(
             ).fetchone()
 
             if row is None:
+                _sqlite_compact_ids(conn)
                 if preferred_id is not None:
                     taken = cursor.execute(
                         "SELECT 1 FROM users WHERE id = ?",
@@ -223,10 +273,13 @@ def register_user(
         try:
             existing = _sb_get_user(user_id)
             if existing is None:
+                total_before = _sb_compact_ids()
+                next_id = total_before + 1
                 resp = _HTTP.post(
                     _sb_url("users"),
                     headers=_sb_headers({"Prefer": "return=representation"}),
                     json={
+                        "id": next_id,
                         "user_id": user_id,
                         "username": username,
                         "full_name": full_name,
@@ -236,12 +289,25 @@ def register_user(
                 )
                 if resp.status_code == 409:
                     dup = _sb_get_user(user_id)
-                    seq_id = dup["id"] if dup else None
-                    _sqlite_register_user(user_id, username, full_name, preferred_id=seq_id)
-                    return False, seq_id
+                    if dup is not None:
+                        _sqlite_register_user(user_id, username, full_name, preferred_id=dup["id"])
+                        return False, dup["id"]
+                    retry_total = _sb_compact_ids()
+                    resp = _HTTP.post(
+                        _sb_url("users"),
+                        headers=_sb_headers({"Prefer": "return=representation"}),
+                        json={
+                            "id": retry_total + 1,
+                            "user_id": user_id,
+                            "username": username,
+                            "full_name": full_name,
+                            "is_active": True,
+                        },
+                        timeout=_TIMEOUT,
+                    )
                 resp.raise_for_status()
                 created = resp.json()
-                seq_id = created[0]["id"] if created else None
+                seq_id = created[0]["id"] if created else next_id
                 _sqlite_register_user(user_id, username, full_name, preferred_id=seq_id)
                 return True, seq_id
 
@@ -398,6 +464,7 @@ def get_all_users(limit: int = 15, offset: int = 0) -> list[dict]:
     """Bazadagi foydalanuvchilarni tartib raqami bo'yicha (1, 2, 3...) qaytaradi."""
     if is_supabase_enabled():
         try:
+            _sb_compact_ids()
             resp = _HTTP.get(
                 _sb_url("users"),
                 headers=_sb_headers(),
