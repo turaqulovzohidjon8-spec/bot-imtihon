@@ -10,7 +10,7 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     Message,
 )
-from config import ADMIN_ID
+from config import is_admin_user
 from services.db import get_storage_label, get_users_count
 from services.movies_db import (
     add_movie,
@@ -44,8 +44,8 @@ class DeleteMovieState(StatesGroup):
     waiting_code = State()
 
 
-def _is_admin(user_id: int | None) -> bool:
-    return bool(user_id and user_id == ADMIN_ID)
+def _is_admin(user) -> bool:
+    return is_admin_user(user)
 
 
 def _cancel_kb() -> InlineKeyboardMarkup:
@@ -160,7 +160,7 @@ def _movie_manage_view(movie: dict) -> tuple[str, InlineKeyboardMarkup]:
 @router.message(Command("admin"))
 @router.message(F.text == "👑 Admin Panel")
 async def open_admin_panel(message: Message, state: FSMContext):
-    if not _is_admin(message.from_user.id if message.from_user else None):
+    if not _is_admin(message.from_user):
         await message.answer("⛔ Bu bo'lim faqat bot admini uchun.")
         return
     await state.clear()
@@ -170,7 +170,7 @@ async def open_admin_panel(message: Message, state: FSMContext):
 
 @router.callback_query(F.data == "admin_panel")
 async def open_admin_panel_cb(callback: CallbackQuery, state: FSMContext):
-    if not _is_admin(callback.from_user.id if callback.from_user else None):
+    if not _is_admin(callback.from_user):
         await callback.answer("⛔ Bu bo'lim faqat bot admini uchun.", show_alert=True)
         return
     await state.clear()
@@ -181,7 +181,7 @@ async def open_admin_panel_cb(callback: CallbackQuery, state: FSMContext):
 
 @router.callback_query(F.data == "admin_cancel")
 async def admin_cancel_cb(callback: CallbackQuery, state: FSMContext):
-    if not _is_admin(callback.from_user.id if callback.from_user else None):
+    if not _is_admin(callback.from_user):
         await callback.answer("⛔ Ruxsat yo'q.", show_alert=True)
         return
     await state.clear()
@@ -193,7 +193,7 @@ async def admin_cancel_cb(callback: CallbackQuery, state: FSMContext):
 # --- Kino qo'shish ---
 @router.callback_query(F.data == "admin_add_movie")
 async def admin_add_start(callback: CallbackQuery, state: FSMContext):
-    if not _is_admin(callback.from_user.id if callback.from_user else None):
+    if not _is_admin(callback.from_user):
         await callback.answer("⛔ Ruxsat yo'q.", show_alert=True)
         return
     await state.set_state(AddMovieState.waiting_media)
@@ -208,7 +208,7 @@ async def admin_add_start(callback: CallbackQuery, state: FSMContext):
 
 @router.message(AddMovieState.waiting_media, F.video | F.document)
 async def admin_add_media(message: Message, state: FSMContext):
-    if not _is_admin(message.from_user.id if message.from_user else None):
+    if not _is_admin(message.from_user):
         return
 
     if message.video:
@@ -239,7 +239,7 @@ async def admin_add_media(message: Message, state: FSMContext):
 
 @router.message(AddMovieState.waiting_media)
 async def admin_add_media_invalid(message: Message):
-    if not _is_admin(message.from_user.id if message.from_user else None):
+    if not _is_admin(message.from_user):
         return
     await message.answer(
         "⚠️ Iltimos, avval kino videosini (video yoki video fayl) yuboring.",
@@ -249,7 +249,7 @@ async def admin_add_media_invalid(message: Message):
 
 @router.message(AddMovieState.waiting_title, F.text)
 async def admin_add_title(message: Message, state: FSMContext):
-    if not _is_admin(message.from_user.id if message.from_user else None):
+    if not _is_admin(message.from_user):
         return
     title = message.text.strip()
     if not title:
@@ -300,7 +300,7 @@ async def _prompt_movie_code(target_message: Message, state: FSMContext, edit: b
 
 @router.callback_query(AddMovieState.waiting_description, F.data == "admin_skip_desc")
 async def admin_skip_desc(callback: CallbackQuery, state: FSMContext):
-    if not _is_admin(callback.from_user.id if callback.from_user else None):
+    if not _is_admin(callback.from_user):
         return
     await state.update_data(description="")
     await _prompt_movie_code(callback.message, state, edit=True)
@@ -309,7 +309,7 @@ async def admin_skip_desc(callback: CallbackQuery, state: FSMContext):
 
 @router.message(AddMovieState.waiting_description, F.text)
 async def admin_add_desc(message: Message, state: FSMContext):
-    if not _is_admin(message.from_user.id if message.from_user else None):
+    if not _is_admin(message.from_user):
         return
     await state.update_data(description=message.text.strip())
     await _prompt_movie_code(message, state, edit=False)
@@ -353,7 +353,7 @@ async def _finalize_add_movie(bot: Bot, chat_id: int, state: FSMContext, code: s
 
 @router.callback_query(AddMovieState.waiting_code, F.data.startswith("admin_auto_code:"))
 async def admin_auto_code_cb(callback: CallbackQuery, state: FSMContext):
-    if not _is_admin(callback.from_user.id if callback.from_user else None):
+    if not _is_admin(callback.from_user):
         return
     code = callback.data.split(":", 1)[1]
     await callback.answer()
@@ -362,7 +362,7 @@ async def admin_auto_code_cb(callback: CallbackQuery, state: FSMContext):
 
 @router.message(AddMovieState.waiting_code, F.text)
 async def admin_add_code(message: Message, state: FSMContext):
-    if not _is_admin(message.from_user.id if message.from_user else None):
+    if not _is_admin(message.from_user):
         return
     code = message.text.strip().lstrip("#").strip()
     await _finalize_add_movie(message.bot, message.chat.id, state, code)
@@ -371,7 +371,7 @@ async def admin_add_code(message: Message, state: FSMContext):
 # --- Kinolar ro'yxati va boshqaruvi ---
 @router.callback_query(F.data.startswith("admin_movies:"))
 async def admin_movies_list_cb(callback: CallbackQuery):
-    if not _is_admin(callback.from_user.id if callback.from_user else None):
+    if not _is_admin(callback.from_user):
         await callback.answer("⛔ Ruxsat yo'q.", show_alert=True)
         return
     try:
@@ -388,7 +388,7 @@ async def admin_movies_list_cb(callback: CallbackQuery):
 
 @router.callback_query(F.data.startswith("admin_movie:"))
 async def admin_movie_detail_cb(callback: CallbackQuery):
-    if not _is_admin(callback.from_user.id if callback.from_user else None):
+    if not _is_admin(callback.from_user):
         await callback.answer("⛔ Ruxsat yo'q.", show_alert=True)
         return
     code = callback.data.split(":", 1)[1]
@@ -404,7 +404,7 @@ async def admin_movie_detail_cb(callback: CallbackQuery):
 # --- Tahrirlash ---
 @router.callback_query(F.data == "admin_edit_prompt")
 async def admin_edit_prompt_cb(callback: CallbackQuery, state: FSMContext):
-    if not _is_admin(callback.from_user.id if callback.from_user else None):
+    if not _is_admin(callback.from_user):
         await callback.answer("⛔ Ruxsat yo'q.", show_alert=True)
         return
     await state.set_state(EditMovieState.waiting_code_lookup)
@@ -418,7 +418,7 @@ async def admin_edit_prompt_cb(callback: CallbackQuery, state: FSMContext):
 
 @router.message(EditMovieState.waiting_code_lookup, F.text)
 async def admin_edit_lookup(message: Message, state: FSMContext):
-    if not _is_admin(message.from_user.id if message.from_user else None):
+    if not _is_admin(message.from_user):
         return
     code = message.text.strip().lstrip("#").strip()
     movie = await asyncio.to_thread(get_movie_by_code, code)
@@ -436,7 +436,7 @@ async def admin_edit_lookup(message: Message, state: FSMContext):
 
 @router.callback_query(F.data.startswith("admin_ef:"))
 async def admin_edit_field_start(callback: CallbackQuery, state: FSMContext):
-    if not _is_admin(callback.from_user.id if callback.from_user else None):
+    if not _is_admin(callback.from_user):
         await callback.answer("⛔ Ruxsat yo'q.", show_alert=True)
         return
     _, field, code = callback.data.split(":", 2)
@@ -464,7 +464,7 @@ async def admin_edit_field_start(callback: CallbackQuery, state: FSMContext):
 
 @router.message(EditMovieState.waiting_new_value)
 async def admin_edit_field_apply(message: Message, state: FSMContext):
-    if not _is_admin(message.from_user.id if message.from_user else None):
+    if not _is_admin(message.from_user):
         return
     data = await state.get_data()
     code = data.get("edit_code", "")
@@ -518,7 +518,7 @@ async def admin_edit_field_apply(message: Message, state: FSMContext):
 # --- O'chirish ---
 @router.callback_query(F.data == "admin_del_prompt")
 async def admin_del_prompt_cb(callback: CallbackQuery, state: FSMContext):
-    if not _is_admin(callback.from_user.id if callback.from_user else None):
+    if not _is_admin(callback.from_user):
         await callback.answer("⛔ Ruxsat yo'q.", show_alert=True)
         return
     await state.set_state(DeleteMovieState.waiting_code)
@@ -532,7 +532,7 @@ async def admin_del_prompt_cb(callback: CallbackQuery, state: FSMContext):
 
 @router.message(DeleteMovieState.waiting_code, F.text)
 async def admin_del_by_code(message: Message, state: FSMContext):
-    if not _is_admin(message.from_user.id if message.from_user else None):
+    if not _is_admin(message.from_user):
         return
     code = message.text.strip().lstrip("#").strip()
     movie = await asyncio.to_thread(get_movie_by_code, code)
@@ -555,7 +555,7 @@ async def admin_del_by_code(message: Message, state: FSMContext):
 
 @router.callback_query(F.data.startswith("admin_del_confirm:"))
 async def admin_del_confirm_cb(callback: CallbackQuery):
-    if not _is_admin(callback.from_user.id if callback.from_user else None):
+    if not _is_admin(callback.from_user):
         await callback.answer("⛔ Ruxsat yo'q.", show_alert=True)
         return
     code = callback.data.split(":", 1)[1]

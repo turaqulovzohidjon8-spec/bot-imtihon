@@ -12,7 +12,7 @@ from aiogram.types import (
     InlineKeyboardButton,
 )
 from aiogram.fsm.context import FSMContext
-from config import ADMIN_ID
+from config import is_admin_user
 from services.db import get_storage_label, get_users_count, mark_user_left
 from services.movies_db import get_movie_by_code, get_movies_count
 from services.user_tracker import format_admin_users_page, register_and_notify
@@ -81,7 +81,7 @@ async def cmd_start(message: Message, state: FSMContext):
     if message.from_user:
         await register_and_notify(message.bot, message.from_user)
 
-    is_admin = bool(message.from_user and message.from_user.id == ADMIN_ID)
+    is_admin = is_admin_user(message.from_user)
 
     # Deep link support: /start 101
     if message.text and message.text.startswith("/start "):
@@ -116,7 +116,7 @@ async def cmd_start(message: Message, state: FSMContext):
 @router.callback_query(F.data == "open_main_menu")
 async def callback_main_menu(callback: CallbackQuery, state: FSMContext):
     await state.clear()
-    is_admin = bool(callback.from_user and callback.from_user.id == ADMIN_ID)
+    is_admin = is_admin_user(callback.from_user)
     welcome_text = get_welcome_text(
         callback.from_user.full_name if callback.from_user else "Foydalanuvchi"
     )
@@ -131,7 +131,7 @@ async def callback_main_menu(callback: CallbackQuery, state: FSMContext):
 @router.message(F.text == "🔙 Asosiy Menyu")
 async def back_to_main(message: Message, state: FSMContext):
     await state.clear()
-    is_admin = bool(message.from_user and message.from_user.id == ADMIN_ID)
+    is_admin = is_admin_user(message.from_user)
     await message.answer(
         "Siz asosiy menyudasiz. Kino kodini yoki nomini yuboring: 👇",
         reply_markup=get_main_keyboard(is_admin=is_admin),
@@ -172,7 +172,7 @@ def get_about_text(is_admin: bool = False) -> str:
 async def about_bot(message: Message):
     if message.from_user:
         await register_and_notify(message.bot, message.from_user)
-    is_admin = bool(message.from_user and message.from_user.id == ADMIN_ID)
+    is_admin = is_admin_user(message.from_user)
     text = await asyncio.to_thread(get_about_text, is_admin)
     await message.answer(
         text,
@@ -185,7 +185,7 @@ async def about_bot(message: Message):
 async def about_bot_callback(callback: CallbackQuery):
     if callback.from_user:
         await register_and_notify(callback.bot, callback.from_user)
-    is_admin = bool(callback.from_user and callback.from_user.id == ADMIN_ID)
+    is_admin = is_admin_user(callback.from_user)
     text = await asyncio.to_thread(get_about_text, is_admin)
     await callback.message.edit_text(
         text,
@@ -195,9 +195,20 @@ async def about_bot_callback(callback: CallbackQuery):
     await callback.answer()
 
 
+@router.message(Command("users"))
+async def admin_users_command(message: Message):
+    if not is_admin_user(message.from_user):
+        await message.answer("⛔ Bu bo'lim faqat bot admini uchun.")
+        return
+    if message.from_user:
+        await register_and_notify(message.bot, message.from_user)
+    text, markup = await asyncio.to_thread(format_admin_users_page, page=0)
+    await message.answer(text, reply_markup=markup, parse_mode="HTML")
+
+
 @router.callback_query(F.data.startswith("admin_users_"))
 async def admin_users_callback(callback: CallbackQuery):
-    if not callback.from_user or callback.from_user.id != ADMIN_ID:
+    if not is_admin_user(callback.from_user):
         await callback.answer("⛔ Bu bo'lim faqat bot admini uchun.", show_alert=True)
         return
 

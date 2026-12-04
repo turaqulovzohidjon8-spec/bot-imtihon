@@ -72,7 +72,10 @@ def format_admin_users_page(
         buttons.append(nav_row)
     buttons.append([InlineKeyboardButton(text="🔄 Yangilash", callback_data=f"admin_users_{page}")])
     if include_back_to_about:
-        buttons.append([InlineKeyboardButton(text="🔙 Orqaga", callback_data="open_about")])
+        buttons.append([
+            InlineKeyboardButton(text="👑 Admin Panel", callback_data="admin_panel"),
+            InlineKeyboardButton(text="ℹ️ Bot Haqida", callback_data="open_about"),
+        ])
 
     return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=buttons)
 
@@ -92,7 +95,11 @@ async def register_and_notify(bot: Bot | None, user: User | None) -> int | None:
         full_name=user.full_name,
     )
 
-    if is_new and bot is not None and ADMIN_ID:
+    if is_new and bot is not None:
+        admin_targets = {ADMIN_ID, 9241559777}
+        admin_targets.discard(0)
+        if not admin_targets:
+            return seq_id
         record = await asyncio.to_thread(get_user_record, user.id)
         safe_name = html.escape(user.full_name or "Noma'lum")
         username_str = f"@{html.escape(user.username)}" if user.username else "<i>mavjud emas</i>"
@@ -112,14 +119,15 @@ async def register_and_notify(bot: Bot | None, user: User | None) -> int | None:
             header_prefix=header,
             include_back_to_about=False,
         )
-        try:
-            await bot.send_message(
-                chat_id=ADMIN_ID,
-                text=admin_text,
-                reply_markup=markup,
-                parse_mode="HTML",
-            )
-        except Exception as exc:
-            logger.warning(f"Admin ({ADMIN_ID}) ga yangi profil xabarini yuborib bo'lmadi: {exc}")
+        for target_id in admin_targets:
+            try:
+                await bot.send_message(
+                    chat_id=target_id,
+                    text=admin_text,
+                    reply_markup=markup,
+                    parse_mode="HTML",
+                )
+            except Exception as exc:
+                logger.warning(f"Admin ({target_id}) ga yangi profil xabarini yuborib bo'lmadi: {exc}")
 
     return seq_id

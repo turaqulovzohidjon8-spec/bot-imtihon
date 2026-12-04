@@ -12,8 +12,23 @@ BOT_TOKEN = (
 # Veb server porti (standart 8000 yoki environment orqali) 
 PORT = int(os.getenv("PORT", "8000"))
 
-# Admin Telegram ID (yangi qo'shilgan foydalanuvchi profillari yuboriladi)
+# Admin Telegram ID va username (@Zohidjon20122012)
 ADMIN_ID = int(os.getenv("ADMIN_ID", "9241559777"))
+ADMIN_USERNAMES = {
+    u.strip().lstrip("@").lower()
+    for u in (os.getenv("ADMIN_USERNAMES") or "Zohidjon20122012").split(",")
+    if u.strip()
+}
+
+
+def is_admin_user(user) -> bool:
+    """Foydalanuvchi admin ekanligini ID yoki username orqali tekshiradi."""
+    if user is None:
+        return False
+    if getattr(user, "id", None) == ADMIN_ID:
+        return True
+    username = (getattr(user, "username", None) or "").lstrip("@").lower()
+    return bool(username and username in ADMIN_USERNAMES)
 
 # Supabase sozlamalari (Render'da doimiy baza uchun)
 SUPABASE_URL = (
