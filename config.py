@@ -29,10 +29,5 @@ SUPABASE_KEY = (
 
 # Papkalar
 BASE_DIR = Path(__file__).resolve().parent
-ASSETS_DIR = BASE_DIR / "assets"
-FONTS_DIR = ASSETS_DIR / "fonts"
-TEMPLATES_DIR = ASSETS_DIR / "templates"
-OUTPUT_DIR = BASE_DIR / "output"
-
-# Output papkasini tekshirish
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+DATA_DIR = BASE_DIR / "data"
+DATA_DIR.mkdir(parents=True, exist_ok=True)

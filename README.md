@@ -1,43 +1,19 @@
-# 🤖 Multi-Funksional Telegram Bot (DLS Karta, Ismlar Ma'nosi, Tabrik Video)
+# 🎬 Telegram Kino Bot
 
-Ushbu bot bitta platformada 3 ta ommabop va qiziqarli xizmatni birlashtirgan:
+Kod va nom bo'yicha kinolarni qidirish va yuklab olish uchun Telegram bot. Foydalanuvchilar hisobi (Supabase + lokal SQLite) saqlanib qolgan.
 
-1. ⚽ **DLS Karta Yasash** – O'yinchi ismi, pozitsiyasi (ST, CAM, CB, GK va h.k.), reytingi va rasmi bilan Dream League Soccer (DLS) uslubidagi sifatli oltin futbolchi kartasini yaratadi.
-2. 📖 **Ismlar Ma'nosi** – O'zbek, arab, fors va turkiy ismlarning kelib chiqishi va ma'nosini qidirib topib beradi.
-3. 🎬 **Tabrik Video Yasash** – Tug'ilgan kun, to'y, bayramlar va ezgu tilaklar uchun ism va matn bilan animatsion tabrik videosi (MP4) yasaydi.
+## Imkoniyatlar
 
----
+- **Kino olish** – foydalanuvchi kino kodini (`1`, `101`) yoki nomini yuborishi bilan kinoni oladi.
+- **Kinolar ro'yxati** – barcha kinolarni sahifalab ko'rish va tugma orqali yuklab olish.
+- **Admin panel (`/admin`)** – kino qo'shish (video/fayl, nom, tavsif, avtomatik yoki qo'lda kod), tahrirlash va o'chirish.
+- **Foydalanuvchilar hisobi** – har bir foydalanuvchi `1, 2, 3...` tartib raqami bilan `users` jadvaliga saqlanadi va yangi foydalanuvchi qo'shilganda adminga xabar yuboriladi.
 
-## 🚀 Ishga Tushirish Bo'yicha Qo'llanma
+## Ishga tushirish
 
-### 1. Bot Tokenini o'rnatish
-Telegramda [@BotFather](https://t.me/BotFather) botiga kiring va yangi bot yarating (`/newbot`).
-Berilgan tokenni oling va uni [config.py](file:///c:/Users/user/Desktop/bot%20imtihon/config.py) faylidagi `BOT_TOKEN` o'zgaruvchisiga yozing:
-
-```python
-BOT_TOKEN = "1234567890:ABC-DEF..."
-```
-
-### 2. Botni ishga tushirish
-Terminal yoki buyruqlar satrida quyidagi buyruqni bering:
+1. Supabase ishlatilsa, [supabase_setup.sql](file:///c:/Users/user/Desktop/bot%20imtihon/supabase_setup.sql) faylini Supabase SQL Editor da ishga tushiring (`movies` jadvali qo'shiladi, mavjud `users` jadvali saqlanib qoladi).
+2. Botni ishga tushiring:
 
 ```bash
 python main.py
 ```
-
----
-
-## 📂 Loyiha Fayllari Tuzilishi
-
-* **`main.py`** – Botni ishga tushiruvchi markaziy fayl.
-* **`config.py`** – Bot tokeni va papkalar sozlamalari.
-* **`handlers/`**:
-  * `start.py` – Bosh menyu, `/start` komandasi va umumiy navigatsiya.
-  * `dls_card.py` – DLS kartasi yasash jarayoni (FSM orqali bosqichma-bosqich).
-  * `names.py` – Ismlar ma'nosini qidirish va tezkor tugmalar.
-  * `greeting_video.py` – Tabrik video yaratish va yuborish.
-* **`services/`**:
-  * `dls_generator.py` – Pillow grafik kutubxonasi orqali DLS kartasini chizish.
-  * `names_db.py` – Ismlar lug'ati bazasi.
-  * `video_generator.py` – OpenCV orqali animatsion tabrik video generatsiya qilish.
-
