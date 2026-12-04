@@ -72,10 +72,7 @@ def format_admin_users_page(
         buttons.append(nav_row)
     buttons.append([InlineKeyboardButton(text="🔄 Yangilash", callback_data=f"admin_users_{page}")])
     if include_back_to_about:
-        buttons.append([
-            InlineKeyboardButton(text="👑 Admin Panel", callback_data="admin_panel"),
-            InlineKeyboardButton(text="ℹ️ Bot Haqida", callback_data="open_about"),
-        ])
+        buttons.append([InlineKeyboardButton(text="ℹ️ Bot Haqida", callback_data="open_about")])
 
     return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=buttons)
 

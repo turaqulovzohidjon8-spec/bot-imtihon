@@ -45,4 +45,10 @@ SUPABASE_KEY = (
 # Papkalar
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
+ASSETS_DIR = BASE_DIR / "assets"
+FONTS_DIR = ASSETS_DIR / "fonts"
+TEMPLATES_DIR = ASSETS_DIR / "templates"
+OUTPUT_DIR = BASE_DIR / "output"
+
 DATA_DIR.mkdir(parents=True, exist_ok=True)
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)

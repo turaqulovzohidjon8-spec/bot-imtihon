@@ -35,9 +35,8 @@ class CustomAiohttpSession(AiohttpSession):
         return self._session
 
 from config import BOT_TOKEN, PORT
-from handlers import start, admin, movies, sim_codes
+from handlers import start, dls_card, greeting_video, remove_bg, sim_codes
 from services.db import init_db
-from services.movies_db import init_movies_db
 from services.user_tracker import register_and_notify
 from aiogram import BaseMiddleware
 from aiogram.types import BotCommand
@@ -68,7 +67,7 @@ logger = logging.getLogger(__name__)
 async def handle_ping(request):
     return web.json_response({
         "status": "ok",
-        "service": "Telegram Kino Bot",
+        "service": "Telegram Multi-Functional Bot",
         "message": "Bot is alive and polling actively!"
     })
 
@@ -101,7 +100,6 @@ async def main():
     # Ma'lumotlar bazasini tekshirish/ishga tushirish
     try:
         init_db()
-        init_movies_db()
     except Exception as e:
         logger.warning(f"Baza tekshirildi: {e}")
 
@@ -116,8 +114,9 @@ async def main():
     # Handler routerlarini bir marta ro'yxatdan o'tkazish
     dp.include_router(start.router)
     dp.include_router(sim_codes.router)
-    dp.include_router(admin.router)
-    dp.include_router(movies.router)
+    dp.include_router(dls_card.router)
+    dp.include_router(greeting_video.router)
+    dp.include_router(remove_bg.router)
 
     # Veb serverni parallel ishga tushirish (Render / UptimeRobot uchun)
     web_runner = await start_web_server()
@@ -130,10 +129,12 @@ async def main():
 
                 # Telegram menyusiga / buyruqlarini o'rnatish (Bosh menyu)
                 await bot.set_my_commands([
-                    BotCommand(command="start", description="🎬 Bosh Menyu"),
+                    BotCommand(command="start", description="🏠 Bosh Menyu"),
+                    BotCommand(command="dls", description="⚽ DLS Karta Yasash"),
+                    BotCommand(command="tabrik", description="🎬 Tabrik Video Yasash"),
+                    BotCommand(command="bg", description="🖼️ Orqa Fon Olish"),
                     BotCommand(command="sim", description="📱 SIM karta kombinatsiyalar"),
                     BotCommand(command="about", description="ℹ️ Bot haqida"),
-                    BotCommand(command="admin", description="👑 Admin Panel"),
                 ])
 
                 bot_info = await bot.get_me()

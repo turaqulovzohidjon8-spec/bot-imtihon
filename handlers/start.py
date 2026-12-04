@@ -14,9 +14,7 @@ from aiogram.types import (
 from aiogram.fsm.context import FSMContext
 from config import is_admin_user
 from services.db import get_storage_label, get_users_count, mark_user_left
-from services.movies_db import get_movie_by_code, get_movies_count
 from services.user_tracker import format_admin_users_page, register_and_notify
-from handlers.movies import send_movie_to_user
 
 router = Router()
 
@@ -24,34 +22,34 @@ router = Router()
 def get_main_keyboard(is_admin: bool = False) -> ReplyKeyboardMarkup:
     keyboard = [
         [
-            KeyboardButton(text="🎬 Kino Qidirish"),
-            KeyboardButton(text="🎞 Kinolar Ro'yxati"),
+            KeyboardButton(text="⚽ DLS Karta Yasash"),
+            KeyboardButton(text="🎬 Tabrik Video Yasash"),
         ],
         [
+            KeyboardButton(text="🖼️ Orqa Fon Olish"),
             KeyboardButton(text="📱 SIM karta kombinatsiyalar"),
+        ],
+        [
             KeyboardButton(text="ℹ️ Bot Haqida"),
         ],
     ]
-    if is_admin:
-        keyboard.append([KeyboardButton(text="👑 Admin Panel")])
     return ReplyKeyboardMarkup(keyboard=keyboard, resize_keyboard=True, is_persistent=True)
 
 
 def get_main_inline_keyboard(is_admin: bool = False) -> InlineKeyboardMarkup:
     buttons = [
         [
-            InlineKeyboardButton(text="🎬 Kino Qidirish", callback_data="open_search"),
-            InlineKeyboardButton(text="🎞 Kinolar Ro'yxati", callback_data="movies_list:0"),
+            InlineKeyboardButton(text="⚽ DLS Karta Yasash", callback_data="open_dls"),
+            InlineKeyboardButton(text="🎬 Tabrik Video Yasash", callback_data="open_video"),
         ],
         [
+            InlineKeyboardButton(text="🖼️ Orqa Fon Olish", callback_data="open_bg"),
             InlineKeyboardButton(text="📱 SIM karta kombinatsiyalar", callback_data="sim_menu"),
         ],
         [
             InlineKeyboardButton(text="ℹ️ Bot Haqida", callback_data="open_about"),
         ],
     ]
-    if is_admin:
-        buttons.append([InlineKeyboardButton(text="👑 Admin Panel", callback_data="admin_panel")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
@@ -61,7 +59,6 @@ def get_about_inline_keyboard(is_admin: bool = False) -> InlineKeyboardMarkup:
         buttons.append(
             [InlineKeyboardButton(text="📋 Qo'shilganlar ro'yxati (Baza)", callback_data="admin_users_0")]
         )
-        buttons.append([InlineKeyboardButton(text="👑 Admin Panel", callback_data="admin_panel")])
     buttons.append([InlineKeyboardButton(text="🔙 Asosiy Menyu", callback_data="open_main_menu")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
@@ -70,11 +67,14 @@ def get_welcome_text(full_name: str) -> str:
     safe_name = html.escape(full_name or "Foydalanuvchi")
     return (
         f"Assalomu alaykum, <b>{safe_name}</b>!\n\n"
-        f"🎬 <b>Kino Botga xush kelibsiz!</b>\n\n"
-        f"Kino olish uchun menga <b>kino kodini</b> (masalan: <code>1</code>) "
-        f"yoki <b>kino nomini</b> yozib yuboring.\n\n"
-        f"Shuningdek, quyidagi tugmalar orqali barcha kinolar ro'yxatini va "
-        f"<b>SIM karta kombinatsiyalar</b>ini ko'rishingiz mumkin:"
+        f"🤖 <b>Foydali Menu Botimizga xush kelibsiz!</b>\n\n"
+        f"Kerakli bo'limlardan birini tanlang:\n"
+        f"▫️ ⚽ <b>DLS Karta Yasash</b> – Haqiqiy DLS uslubidagi futbolchi kartasini yasang.\n"
+        f"▫️ 🎬 <b>Tabrik Video Yasash</b> – Musiqali va fotosuratli maxsus tabrik videolari yarating.\n"
+        f"▫️ 🖼️ <b>Orqa Fon Olish</b> – Rasmning orqa fonini tozalab, shaffof PNG ga aylantiring.\n"
+        f"▫️ 📱 <b>SIM karta kombinatsiyalar</b> – Barcha operatorlarning kerakli USSD va GSM kodlari.\n"
+        f"▫️ ℹ️ <b>Bot Haqida</b> – Bot statistikasi va ma'lumotlar.\n\n"
+        f"<i>Quyidagi tugmalardan birini tanlang:</i> 👇"
     )
 
 
@@ -87,22 +87,6 @@ async def cmd_start(message: Message, state: FSMContext):
         await register_and_notify(message.bot, message.from_user)
 
     is_admin = is_admin_user(message.from_user)
-
-    # Deep link support: /start 101
-    if message.text and message.text.startswith("/start "):
-        code_arg = message.text.split(maxsplit=1)[1].strip()
-        if code_arg:
-            movie = await asyncio.to_thread(get_movie_by_code, code_arg)
-            if movie is not None:
-                await send_movie_to_user(message.bot, message.chat.id, movie)
-                return
-            await message.answer(
-                f"❌ <code>{html.escape(code_arg)}</code> kodli kino topilmadi.",
-                reply_markup=get_main_keyboard(is_admin=is_admin),
-                parse_mode="HTML",
-            )
-            return
-
     welcome_text = get_welcome_text(
         message.from_user.full_name if message.from_user else "Foydalanuvchi"
     )
@@ -138,7 +122,7 @@ async def back_to_main(message: Message, state: FSMContext):
     await state.clear()
     is_admin = is_admin_user(message.from_user)
     await message.answer(
-        "Siz asosiy menyudasiz. Kino kodini yoki nomini yuboring: 👇",
+        "Siz asosiy menyudasiz. Kerakli bo'limni tanlang: 👇",
         reply_markup=get_main_keyboard(is_admin=is_admin),
     )
     await message.answer(
@@ -150,24 +134,27 @@ async def back_to_main(message: Message, state: FSMContext):
 
 def get_about_text(is_admin: bool = False) -> str:
     total_users = get_users_count()
-    total_movies = get_movies_count()
     storage_info = (
         f"\n🗄️ <b>Baza turi:</b> {html.escape(get_storage_label())}" if is_admin else ""
     )
     admin_note = (
-        "\n\n👑 <i>Admin panel: Qo'shilgan va chiqib ketgan barcha foydalanuvchilar "
+        "\n\n👑 <i>Admin: Qo'shilgan va chiqib ketgan barcha foydalanuvchilar "
         "tartib raqami (1, 2, 3...) bilan bazada saqlangan.</i>"
         f"{storage_info}"
         if is_admin
         else ""
     )
     return (
-        "ℹ️ <b>Kino Bot haqida ma'lumot:</b>\n\n"
-        f"📊 <b>Statistika:</b>\n"
+        "ℹ️ <b>Bot haqida ma'lumot:</b>\n\n"
+        f"📊 <b>Foydalanuvchilar statistikasi:</b>\n"
         f"👥 <b>Jami foydalanuvchilar soni:</b> <code>{total_users}</code> ta\n"
-        f"🎬 <b>Bazadagi kinolar soni:</b> <code>{total_movies}</code> ta\n"
         f"<i>(Har bir Telegram akkaunt bazaga 1, 2, 3... tartib raqami bilan saqlanadi va chiqib ketsa ham o'chmaydi)</i>\n\n"
-        "🎥 <i>Kino kodini yoki nomini yuboring va kinoni tezkor yuklab oling!</i>"
+        "Botdagi xizmatlar:\n"
+        "1. <b>DLS Karta Yasash</b> – DLS o'yinidagi 14 xil fon bilan futbolchi kartasi yaratish.\n"
+        "2. <b>Tabrik Video Yasash</b> – Musiqali va fotosuratli tabrik videoroliklar tayyorlash.\n"
+        "3. <b>Orqa Fon Olish</b> – Rasm orqa fonini qirqib olish va shaffof PNG qilish.\n"
+        "4. <b>SIM karta kombinatsiyalar</b> – Uzmobile, Beeline, Ucell, Mobiuz, Humans va GSM USSD kodlari.\n\n"
+        "⚡ <i>Tezkor va qulay foydali menyu bot.</i>"
         f"{admin_note}"
     )
 
