@@ -35,7 +35,7 @@ class CustomAiohttpSession(AiohttpSession):
         return self._session
 
 from config import BOT_TOKEN, PORT
-from handlers import start, admin, movies
+from handlers import start, admin, movies, sim_codes
 from services.db import init_db
 from services.movies_db import init_movies_db
 from services.user_tracker import register_and_notify
@@ -115,6 +115,7 @@ async def main():
 
     # Handler routerlarini bir marta ro'yxatdan o'tkazish
     dp.include_router(start.router)
+    dp.include_router(sim_codes.router)
     dp.include_router(admin.router)
     dp.include_router(movies.router)
 
@@ -130,6 +131,7 @@ async def main():
                 # Telegram menyusiga / buyruqlarini o'rnatish (Bosh menyu)
                 await bot.set_my_commands([
                     BotCommand(command="start", description="🎬 Bosh Menyu"),
+                    BotCommand(command="sim", description="📱 SIM karta kombinatsiyalar"),
                     BotCommand(command="about", description="ℹ️ Bot haqida"),
                     BotCommand(command="admin", description="👑 Admin Panel"),
                 ])

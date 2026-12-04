@@ -28,11 +28,12 @@ def get_main_keyboard(is_admin: bool = False) -> ReplyKeyboardMarkup:
             KeyboardButton(text="🎞 Kinolar Ro'yxati"),
         ],
         [
+            KeyboardButton(text="📱 SIM karta kombinatsiyalar"),
             KeyboardButton(text="ℹ️ Bot Haqida"),
         ],
     ]
     if is_admin:
-        keyboard[1].append(KeyboardButton(text="👑 Admin Panel"))
+        keyboard.append([KeyboardButton(text="👑 Admin Panel")])
     return ReplyKeyboardMarkup(keyboard=keyboard, resize_keyboard=True, is_persistent=True)
 
 
@@ -41,6 +42,9 @@ def get_main_inline_keyboard(is_admin: bool = False) -> InlineKeyboardMarkup:
         [
             InlineKeyboardButton(text="🎬 Kino Qidirish", callback_data="open_search"),
             InlineKeyboardButton(text="🎞 Kinolar Ro'yxati", callback_data="movies_list:0"),
+        ],
+        [
+            InlineKeyboardButton(text="📱 SIM karta kombinatsiyalar", callback_data="sim_menu"),
         ],
         [
             InlineKeyboardButton(text="ℹ️ Bot Haqida", callback_data="open_about"),
@@ -69,7 +73,8 @@ def get_welcome_text(full_name: str) -> str:
         f"🎬 <b>Kino Botga xush kelibsiz!</b>\n\n"
         f"Kino olish uchun menga <b>kino kodini</b> (masalan: <code>1</code>) "
         f"yoki <b>kino nomini</b> yozib yuboring.\n\n"
-        f"Shuningdek, quyidagi tugmalar orqali barcha kinolar ro'yxatini ko'rishingiz mumkin:"
+        f"Shuningdek, quyidagi tugmalar orqali barcha kinolar ro'yxatini va "
+        f"<b>SIM karta kombinatsiyalar</b>ini ko'rishingiz mumkin:"
     )
 
 
