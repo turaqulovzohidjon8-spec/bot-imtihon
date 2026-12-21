@@ -7,6 +7,7 @@ from aiogram import Bot, Dispatcher, __version__ as aiogram_version
 from aiogram.enums import ParseMode
 from aiogram.client.default import DefaultBotProperties
 from aiogram.client.session.aiohttp import AiohttpSession, SERVER_SOFTWARE
+from aiogram.client.telegram import TelegramAPIServer
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.exceptions import TelegramNetworkError, TelegramConflictError, TelegramAPIError
 
@@ -34,8 +35,8 @@ class CustomAiohttpSession(AiohttpSession):
 
         return self._session
 
-from config import BOT_TOKEN, PORT
-from handlers import start, dls_card, greeting_video, remove_bg, sim_codes
+from config import BOT_TOKEN, PORT, TELEGRAM_API_URL
+from handlers import start, dls_card, greeting_video, remove_bg, sim_codes, apk_menu
 from services.db import init_db
 from services.user_tracker import register_and_notify
 from aiogram import BaseMiddleware
@@ -103,7 +104,11 @@ async def main():
     except Exception as e:
         logger.warning(f"Baza tekshirildi: {e}")
 
-    session = CustomAiohttpSession()
+    if TELEGRAM_API_URL:
+        session = CustomAiohttpSession(api=TelegramAPIServer.from_base(TELEGRAM_API_URL))
+        logger.info(f"🔗 Lokal Telegram Bot API server ishlatilmoqda: {TELEGRAM_API_URL}")
+    else:
+        session = CustomAiohttpSession()
     bot = Bot(token=BOT_TOKEN, session=session, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     dp = Dispatcher(storage=MemoryStorage())
 
@@ -113,6 +118,7 @@ async def main():
 
     # Handler routerlarini bir marta ro'yxatdan o'tkazish
     dp.include_router(start.router)
+    dp.include_router(apk_menu.router)
     dp.include_router(sim_codes.router)
     dp.include_router(dls_card.router)
     dp.include_router(greeting_video.router)
@@ -134,6 +140,10 @@ async def main():
                     BotCommand(command="tabrik", description="🎬 Tabrik Video Yasash"),
                     BotCommand(command="bg", description="🖼️ Orqa Fon Olish"),
                     BotCommand(command="sim", description="📱 SIM karta kombinatsiyalar"),
+                    *[
+                        BotCommand(command=item["key"], description=item["label"])
+                        for item in apk_menu.APK_CATALOG
+                    ],
                     BotCommand(command="about", description="ℹ️ Bot haqida"),
                 ])
 

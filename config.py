@@ -12,6 +12,9 @@ BOT_TOKEN = (
 # Veb server porti (standart 8000 yoki environment orqali) 
 PORT = int(os.getenv("PORT", "8000"))
 
+# Ixtiyoriy: lokal Telegram Bot API server manzili (50 MB dan katta fayllarni to'g'ridan-to'g'ri yuborish uchun)
+TELEGRAM_API_URL = (os.getenv("TELEGRAM_API_URL") or "").strip().rstrip("/")
+
 # Admin Telegram ID va username (@Zohidjon20122012)
 ADMIN_ID = int(os.getenv("ADMIN_ID", "9241559777"))
 ADMIN_USERNAMES = {
@@ -49,6 +52,7 @@ ASSETS_DIR = BASE_DIR / "assets"
 FONTS_DIR = ASSETS_DIR / "fonts"
 TEMPLATES_DIR = ASSETS_DIR / "templates"
 OUTPUT_DIR = BASE_DIR / "output"
+APK_DIR = Path(os.getenv("APK_DIR") or BASE_DIR).resolve()
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
