@@ -1,6 +1,7 @@
-import asyncio
+    import asyncio
 import html
 from aiogram import Router, F
+from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import CommandStart, Command
 from aiogram.types import (
     Message,
@@ -137,11 +138,18 @@ async def callback_main_menu(callback: CallbackQuery, state: FSMContext):
     welcome_text = get_welcome_text(
         callback.from_user.full_name if callback.from_user else "Foydalanuvchi"
     )
-    await callback.message.edit_text(
-        welcome_text,
-        reply_markup=get_main_inline_keyboard(is_admin=is_admin),
-        parse_mode="HTML",
-    )
+    try:
+        await callback.message.edit_text(
+            welcome_text,
+            reply_markup=get_main_inline_keyboard(is_admin=is_admin),
+            parse_mode="HTML",
+        )
+    except TelegramAPIError:
+        await callback.message.answer(
+            welcome_text,
+            reply_markup=get_main_inline_keyboard(is_admin=is_admin),
+            parse_mode="HTML",
+        )
     await callback.answer()
 
 

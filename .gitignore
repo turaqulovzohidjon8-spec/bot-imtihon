@@ -1,0 +1,7 @@
+*.apk
+__pycache__/
+*.py[cod]
+output/
+*.session
+*.session-journal
+.env
